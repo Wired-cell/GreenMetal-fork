@@ -7,7 +7,7 @@ PLIST=/Library/LaunchDaemons/local.maxwell.arm-metal-at-boot.plist
 LABEL=system/local.maxwell.arm-metal-at-boot
 
 [ "$(id -u)" -eq 0 ] || { echo "needs root (sudo)"; exit 2; }
-[ -x "$D/arm_metal_at_boot.sh" ] && [ -f "$D/local.maxwell.arm-metal-at-boot.plist" ] || {
+[ -f "$D/arm_metal_at_boot.sh" ] && [ -f "$D/local.maxwell.arm-metal-at-boot.plist" ] || {
   echo "missing boot-arm helper or LaunchDaemon plist beside $0"; exit 1;
 }
 install -d -o root -g wheel -m 755 /Library/PrivilegedHelperTools /Library/LaunchDaemons
