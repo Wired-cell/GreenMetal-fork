@@ -18,6 +18,17 @@ case "$ver" in
   *)    bad "macOS $ver ($build); only macOS 26 has been tried";;
 esac
 
+echo "== CPU platform"
+cpu_vendor=$(sysctl -n machdep.cpu.vendor 2>/dev/null || echo unknown)
+cpu_brand=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)
+info "CPU vendor: $cpu_vendor"
+info "CPU model: $cpu_brand"
+case "$cpu_vendor" in
+  AuthenticAMD) info "AMD platform detected; the reference test machine was Intel, so AMD Hackintosh integration is unvalidated";;
+  GenuineIntel) info "Intel platform detected (same CPU vendor as the reference test machine)";;
+  *) info "CPU vendor is not recognised; platform-specific compatibility is unverified";;
+esac
+
 echo "== NVIDIA card"
 found=0
 while read -r dev class; do
