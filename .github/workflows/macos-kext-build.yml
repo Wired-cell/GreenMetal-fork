@@ -97,7 +97,6 @@ jobs:
             accel/build/MaxwellAccel.kext \
             fb/build/MaxwellFB.kext \
             agdc/build/MaxwellAGDC.kext
-            metal/out-lib/NVMTLDriver
           do
             test -d "$bundle"
             plutil -lint "$bundle/Contents/Info.plist"
@@ -134,6 +133,7 @@ jobs:
             accel/build/MaxwellAccel.kext
             fb/build/MaxwellFB.kext
             agdc/build/MaxwellAGDC.kext
+            metal/out-lib/NVMTLDriver
             libnvrm387/build/test_xlate
             libnvrm387/build/libnvrm387.a
             libnvrm387/build/test_video_classes
