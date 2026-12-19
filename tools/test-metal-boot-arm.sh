@@ -37,17 +37,17 @@ export GREENMETAL_ARM_POLL_INTERVAL=1
 export STATE_FILE="$T/armed"
 
 # Stage one: the helper must arm the NVIDIA Web Driver's nvAccelerator.
-MODE=stage1 "$HELPER"
+MODE=stage1 bash "$HELPER"
 test -f "$STATE_FILE"
 
 # Stage two: MaxwellAccel's IOKit personality already publishes the properties.
 rm -f "$STATE_FILE"
-MODE=custom "$HELPER"
+MODE=custom bash "$HELPER"
 test ! -e "$STATE_FILE"
 
 # Missing accelerator: bounded timeout, nonzero status, no sysctl write.
 rm -f "$STATE_FILE"
-GREENMETAL_ARM_MAX_WAIT=0 MODE=timeout "$HELPER" && {
+GREENMETAL_ARM_MAX_WAIT=0 MODE=timeout bash "$HELPER" && {
   echo "expected timeout failure" >&2
   exit 1
 }
