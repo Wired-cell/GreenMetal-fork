@@ -64,6 +64,12 @@ echo "== 6. publica a nova AuxKC"
 cp "$T/aux.kc" "$KC.new" && chown root:wheel "$KC.new" && chmod 744 "$KC.new" && mv -f "$KC.new" "$KC" || die "nao consegui publicar (backup em $BKP)"
 ids "$KC" | grep -q '^local.maxwell.MaxwellMetal$' || die "colecao publicada sem o kext?! restaure com o uninstall"
 rm -rf "$T"
+echo "== 7. instala o arme do plugin Metal no boot"
+if [ -x "$D/install_metal_boot_arm.sh" ]; then
+  "$D/install_metal_boot_arm.sh" || echo "AVISO: o helper de boot nao foi instalado; use pos_boot.sh manualmente."
+else
+  echo "AVISO: install_metal_boot_arm.sh ausente; use pos_boot.sh manualmente."
+fi
 echo
-echo "PRONTO. Reinicie. Depois do boot, no hackintosh:  $D/pos_boot.sh"
+echo "PRONTO. Reinicie. O helper arma o plugin quando o acelerador aparecer; depois do boot, rode:  $D/pos_boot.sh"
 echo "Problema no boot: boot-arg -mmeoff, ou sudo ./uninstall_maxwellmetal.sh, ou Recovery (RECUPERACAO.txt)."
