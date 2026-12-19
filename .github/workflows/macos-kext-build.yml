@@ -134,6 +134,7 @@ jobs:
             fb/build/MaxwellFB.kext
             agdc/build/MaxwellAGDC.kext
             metal/out-lib/NVMTLDriver
+            metal/out-lib/NVMTLDriver.err
             libnvrm387/build/test_xlate
             libnvrm387/build/libnvrm387.a
             libnvrm387/build/test_video_classes
