@@ -771,8 +771,10 @@ static NvU32 alloc_video_engine(NvHandle c, NvHandle parent, NvHandle h, NvU32 c
     }
 
     NvU32 st = r387_alloc(c, parent, h, cls, buf);
-    if (st == NV_OK && !obj_add(c, h, parent, cls, K_ENGINE))
+    if (st == NV_OK && !obj_add(c, h, parent, cls, K_ENGINE)) {
+        r387_free(c, parent, h);
         return NV_ERR_INSUFFICIENT_RESOURCES;
+    }
     return st;
 }
 
