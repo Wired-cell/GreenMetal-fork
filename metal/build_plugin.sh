@@ -9,7 +9,7 @@ cd "$D/plugin-lib" || exit 2
 xcrun clang -arch x86_64 -bundle -fobjc-arc -O1 -Wno-protocol -Wno-incomplete-implementation \
   -I"$D/../nvk/mesa/include" -o "$O/NVMTLDriver.new" NVMTLDevice.m \
   -framework Foundation -framework Metal -framework IOSurface -framework MetalFX -framework IOKit 2>"$O/NVMTLDriver.err" \
-  || { echo "PARADA: nao compilou"; grep -A3 ': error:' "$O/NVMTLDriver.err" | head -40; exit 5; }
+  || { echo "PARADA: nao compilou; log completo abaixo"; tail -100 "$O/NVMTLDriver.err"; exit 5; }
 codesign -f -s - "$O/NVMTLDriver.new" 2>/dev/null
 mv -f "$O/NVMTLDriver.new" "$O/NVMTLDriver"
 echo "ok: $O/NVMTLDriver  uuid $(otool -l "$O/NVMTLDriver" | awk '/uuid/{print $2; exit}')  avisos $(grep -c ': warning:' "$O/NVMTLDriver.err")"

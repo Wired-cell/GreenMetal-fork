@@ -7,6 +7,19 @@ Exige root (ou o boot-arg `nvrm=0x8`).
 O NVK continua falando r615 (structs de `open-gpu-kernel-modules` 615.78.08). A lib traduz para a r387.
 O layout r387 está em `../nvrm_r387.h`; a receita testada na GPU, em `../docs/ANALISE_RM.md` §7d.
 
+## Build dependency
+
+The translation tests and library use the NVIDIA RM interface headers from
+[open-gpu-kernel-modules 615.78.08](https://github.com/NVIDIA/open-gpu-kernel-modules/tree/615.78.08).
+Populate `../ref/ogkm` before running the Makefile. The repository's
+`nvk/preparar_mesa.sh` downloads this pinned tree automatically when assembling NVK.
+For a standalone `libnvrm387` build:
+
+```bash
+mkdir -p ../ref
+git clone --depth 1 --branch 615.78.08 https://github.com/NVIDIA/open-gpu-kernel-modules.git ../ref/ogkm
+```
+
 ## Build
 
 ```
@@ -14,6 +27,22 @@ make test   # testes de tradução com transporte falso (neste Mac, sem GPU)
 make lib    # build/libnvrm387.a, x86_64
 make hw     # build/test_hw, x86_64: integração na GPU (sudo no hackintosh)
 ```
+
+## Probe read-only NVDEC/NVENC do GM206
+
+```bash
+make video-probe
+sudo ./build/test_video_classes
+```
+
+O probe cria e libera objetos temporários de cliente/dispositivo no RM e consulta
+`CARD_INFO` e `CLASSLIST_V2`, confirmando se o RM r387 publica as classes Maxwell NVDEC
+`0xB6B0` e NVENC `0xD0B7`. Não aloca objetos de engine, canais ou superfícies, não envia
+comandos e não toca no display.
+
+Os objetos NVDEC/NVENC são filhos de um canal GPFIFO válido. A alocação real será testada
+numa etapa posterior, depois de preparar o canal e validar seus parâmetros r387. Este probe
+não é uma prova de decode/encode.
 
 ## O que é traduzido
 

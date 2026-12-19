@@ -11,7 +11,7 @@ CWARN  := -Wall -Wextra -Wno-unused-parameter
 X86    := -arch x86_64 -mmacosx-version-min=26.0
 BUILD  := build
 
-.PHONY: all test lib hw clean
+.PHONY: all test lib hw video-probe clean
 all: test lib hw
 
 $(BUILD):
@@ -40,6 +40,14 @@ $(BUILD)/test_hw: tests/test_hw.c $(BUILD)/libnvrm387.a | $(BUILD)
 	codesign -s - -f $@
 
 hw: $(BUILD)/test_hw
+
+# --- probe opcional de classes de video GM206 (nao executa; exige sudo no alvo) ---
+$(BUILD)/test_video_classes: tests/test_video_classes.c $(BUILD)/libnvrm387.a | $(BUILD)
+	clang -std=c11 -O1 $(CWARN) $(X86) $(INC) -o $@ tests/test_video_classes.c $(BUILD)/libnvrm387.a \
+	      -framework IOKit -framework CoreFoundation
+	codesign -s - -f $@
+
+video-probe: $(BUILD)/test_video_classes
 
 clean:
 	rm -rf $(BUILD)

@@ -2,12 +2,14 @@ name: macOS kext build
 
 on:
   push:
-    branches: [main, "ci/**"]
+    branches: [main, "ci/**", "video/**"]
     paths:
       - "kext/**"
       - "accel/**"
       - "fb/**"
       - "agdc/**"
+      - "metal/**"
+      - "nvk/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
@@ -19,6 +21,8 @@ on:
       - "accel/**"
       - "fb/**"
       - "agdc/**"
+      - "metal/**"
+      - "nvk/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
@@ -63,10 +67,15 @@ jobs:
           bash -n accel/build.sh
           bash -n fb/build.sh
           bash -n agdc/build.sh
+          bash -n metal/build_plugin.sh
+          bash -n nvk/preparar_mesa.sh
           bash -n tools/greenmetal-check.sh
 
       - name: Run resource-manager translation tests
         run: make -C libnvrm387 test
+
+      - name: Build GM206 NVDEC/NVENC class probe (not executed)
+        run: make -C libnvrm387 video-probe
 
       - name: Build MaxwellMetal.kext
         run: bash kext/MaxwellMetal/build.sh
@@ -79,6 +88,12 @@ jobs:
 
       - name: Build MaxwellAGDC.kext
         run: bash agdc/build.sh
+
+      - name: Prepare pinned Mesa/NVK headers for the Metal plugin
+        run: bash nvk/preparar_mesa.sh
+
+      - name: Build Metal user-space plugin
+        run: bash metal/build_plugin.sh
 
       - name: Validate kext bundles and architecture
         run: |
@@ -96,6 +111,8 @@ jobs:
             lipo "$bundle/Contents/MacOS/$executable" -verify_arch x86_64
             echo "validated: $bundle ($executable)"
           done
+          test -f metal/out-lib/NVMTLDriver
+          lipo metal/out-lib/NVMTLDriver -verify_arch x86_64
 
       - name: Record build metadata
         if: always()
@@ -122,8 +139,11 @@ jobs:
             accel/build/MaxwellAccel.kext
             fb/build/MaxwellFB.kext
             agdc/build/MaxwellAGDC.kext
+            metal/out-lib/NVMTLDriver
+            metal/out-lib/NVMTLDriver.err
             libnvrm387/build/test_xlate
             libnvrm387/build/libnvrm387.a
+            libnvrm387/build/test_video_classes
             build-report/
           if-no-files-found: warn
           retention-days: 14
