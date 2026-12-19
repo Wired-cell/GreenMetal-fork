@@ -28,25 +28,20 @@ make lib    # build/libnvrm387.a, x86_64
 make hw     # build/test_hw, x86_64: integração na GPU (sudo no hackintosh)
 ```
 
-## Probe opcional NVDEC/NVENC do GM206
+## Probe read-only NVDEC/NVENC do GM206
 
 ```bash
 make video-probe
 sudo ./build/test_video_classes
 ```
 
-O modo padrão consulta apenas `CARD_INFO` e `CLASSLIST_V2`. Para testar se o RM aceita
-alocar e liberar os objetos NVDEC `0xB6B0` e NVENC `0xD0B7`, há o modo explícito:
+O probe consulta apenas `CARD_INFO` e `CLASSLIST_V2`, confirmando se o RM r387 publica
+as classes Maxwell NVDEC `0xB6B0` e NVENC `0xD0B7`. Não aloca objetos de engine, canais,
+superfícies, não envia comandos e não toca no display.
 
-```bash
-sudo ./build/test_video_classes --alloc
-```
-
-Esse modo cria e libera temporariamente os dois objetos; não cria canais, aloca superfícies,
-envia comandos aos motores nem toca no display. Ainda assim, os parâmetros de alocação
-Maxwell precisam ser validados contra o RM r387 no hardware real. Use somente depois de
-ter um caminho de recuperação funcional; não é um teste de CI nem uma prova de decode/encode.
-
+Os objetos NVDEC/NVENC são filhos de um canal GPFIFO válido. A alocação real será testada
+numa etapa posterior, depois de preparar o canal e validar seus parâmetros r387. Este probe
+não é uma prova de decode/encode.
 
 ## O que é traduzido
 
