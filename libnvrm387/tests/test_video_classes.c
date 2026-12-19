@@ -1,12 +1,13 @@
 /*
- * test_video_classes - non-destructive GM206 video-engine class probe.
+ * test_video_classes - read-only GM206 NVDEC/NVENC class-list probe.
  *
- * Default mode only queries CARD_INFO and CLASSLIST_V2.
- * --alloc additionally creates and frees the NVDEC/NVENC engine objects; it does
- * not allocate surfaces, create channels, submit commands or touch the display.
- * Run only on the target Hackintosh with the Web Driver r387 loaded:
+ * It queries CARD_INFO and CLASSLIST_V2 through libnvrm387/NVDAUser.
+ * It does not allocate video objects, channels, surfaces, or submit commands.
+ * Engine objects are channel children; a later hardware test must create a
+ * valid Maxwell GPFIFO channel before attempting NVDEC/NVENC object allocation.
+ *
+ * Run on the target Hackintosh with NVIDIA Web Driver r387 loaded:
  *   sudo ./build/test_video_classes
- *   sudo ./build/test_video_classes --alloc
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,9 +21,9 @@
 #include "nv-ioctl.h"
 #include "nv-unix-nvos-params-wrappers.h"
 #include "class/cl0080.h"
+#include "class/clb6b0.h"
+#include "class/cld0b7.h"
 #include "nvrm_xnu.h"
-
-enum { CLASS_NVDEC_GM206 = 0xB6B0, CLASS_NVENC_GM206 = 0xD0B7 };
 
 static int g_fd = -1;
 static NvHandle g_client;
@@ -58,47 +59,15 @@ static NvU32 api_ctrl(NvHandle object, NvU32 command, void *params, NvU32 size)
     return p.status;
 }
 
-static int probe_allocations(void)
-{
-    int failures = 0;
-    NV_NVDEC_ALLOCATION_PARAMETERS dec = {
-        .size = sizeof(dec), .prohibitMultipleInstances = 0, .engineInstance = 0
-    };
-    NvHandle hdec = 0;
-    NvU32 st = api_alloc(g_device, &hdec, CLASS_NVDEC_GM206, &dec);
-    printf("[video] ALLOC NVDEC class 0x%04x: status 0x%08x handle 0x%08x\n",
-           CLASS_NVDEC_GM206, st, hdec);
-    if (!st && hdec) {
-        NvU32 fs = api_free(g_device, hdec);
-        printf("[video] FREE NVDEC: status 0x%08x\n", fs);
-        if (fs) failures++;
-    } else failures++;
-
-    NV_NVENC_ALLOCATION_PARAMETERS enc = {
-        .size = sizeof(enc), .prohibitMultipleInstances = 0, .engineInstance = 0
-    };
-    NvHandle henc = 0;
-    st = api_alloc(g_device, &henc, CLASS_NVENC_GM206, &enc);
-    printf("[video] ALLOC NVENC class 0x%04x: status 0x%08x handle 0x%08x\n",
-           CLASS_NVENC_GM206, st, henc);
-    if (!st && henc) {
-        NvU32 fs = api_free(g_device, henc);
-        printf("[video] FREE NVENC: status 0x%08x\n", fs);
-        if (fs) failures++;
-    } else failures++;
-    return failures ? 1 : 0;
-}
-
 int main(int argc, char **argv)
 {
-    int do_alloc = 0;
-    if (argc == 2 && !strcmp(argv[1], "--alloc")) do_alloc = 1;
-    else if (argc == 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
-        printf("usage: sudo %s [--alloc]\n", argv[0]);
-        printf("default: CARD_INFO + CLASSLIST_V2 only; --alloc creates/frees the two video engine objects\n");
+    if (argc == 2 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) {
+        printf("usage: sudo %s\n", argv[0]);
+        puts("Read-only CARD_INFO + CLASSLIST_V2 query; no engine objects or channels are allocated.");
         return 0;
-    } else if (argc != 1) {
-        fprintf(stderr, "usage: %s [--alloc]\n", argv[0]);
+    }
+    if (argc != 1) {
+        fprintf(stderr, "usage: %s\n", argv[0]);
         return 2;
     }
     if (geteuid() != 0) {
@@ -109,91 +78,95 @@ int main(int argc, char **argv)
     g_fd = nvrm_xnu_open("/dev/nvidiactl");
     if (g_fd < 0) { perror("nvrm_xnu_open"); return 1; }
 
+    int rc = 0;
     nv_ioctl_card_info_t ci[4];
     memset(ci, 0, sizeof(ci));
     if (nvrm_xnu_ioctl(g_fd, NV_ESC_CARD_INFO, ci, sizeof(ci)) || !ci[0].valid) {
         fprintf(stderr, "[video] CARD_INFO failed or no NVIDIA GPU\n");
-        nvrm_xnu_close(g_fd);
-        return 1;
+        rc = 1;
+        goto out;
     }
     printf("[video] PCI %04x:%04x gpu_id 0x%x\n", ci[0].pci_info.vendor_id,
            ci[0].pci_info.device_id, ci[0].gpu_id);
     if (ci[0].pci_info.vendor_id != 0x10de || ci[0].pci_info.device_id != 0x1401) {
-        fprintf(stderr, "[video] expected GTX 960 10de:1401; refusing to allocate video objects on another GPU\n");
-        nvrm_xnu_close(g_fd);
-        return 2;
+        fprintf(stderr, "[video] expected GTX 960 10de:1401; refusing to continue on another GPU\n");
+        rc = 2;
+        goto out;
     }
 
-    NvHandle hc = 0;
-    NvU32 st = api_alloc(0, &hc, 0x41, NULL);
-    if (st || !hc) {
-        fprintf(stderr, "[video] root client allocation failed: 0x%08x\n", st);
-        nvrm_xnu_close(g_fd);
-        return 1;
-    }
-    g_client = hc;
-
-    struct { NvU32 gpuId, gpuFlags, devInst, subInst, sli, board, gi; NvS32 numa; } ii = {
-        .gpuId = ci[0].gpu_id
-    };
-    st = api_ctrl(g_client, 0x205, &ii, sizeof(ii));
-    if (st) {
-        fprintf(stderr, "[video] GPU_GET_ID_INFO_V2 failed: 0x%08x\n", st);
-        goto done;
+    {
+        NvHandle hc = 0;
+        NvU32 st = api_alloc(0, &hc, 0x41, NULL);
+        if (st || !hc) {
+            fprintf(stderr, "[video] root client allocation failed: 0x%08x\n", st);
+            rc = 1;
+            goto out;
+        }
+        g_client = hc;
     }
 
-    NV0080_ALLOC_PARAMETERS dp = { .deviceId = ii.devInst, .hClientShare = g_client,
-                                  .vaMode = NV_DEVICE_ALLOCATION_VAMODE_MULTIPLE_VASPACES };
-    NvHandle hd = 0;
-    st = api_alloc(g_client, &hd, 0x80, &dp);
-    if (st || !hd) {
-        fprintf(stderr, "[video] device allocation failed: 0x%08x\n", st);
-        goto done;
-    }
-    g_device = hd;
+    {
+        struct { NvU32 gpuId, gpuFlags, devInst, subInst, sli, board, gi; NvS32 numa; } ii = {
+            .gpuId = ci[0].gpu_id
+        };
+        NvU32 st = api_ctrl(g_client, g_client, 0x205, &ii, sizeof(ii));
+        if (st) {
+            fprintf(stderr, "[video] GPU_GET_ID_INFO_V2 failed: 0x%08x\n", st);
+            rc = 1;
+            goto cleanup;
+        }
 
-    struct { NvU32 count; NvU32 classes[200]; } cl;
-    memset(&cl, 0, sizeof(cl));
-    st = api_ctrl(g_device, 0x800292, &cl, sizeof(cl));
-    if (st) {
-        fprintf(stderr, "[video] CLASSLIST_V2 failed: 0x%08x\n", st);
-        goto done;
-    }
-    int has_dec = 0, has_enc = 0;
-    for (NvU32 i = 0; i < cl.count && i < 200; i++) {
-        has_dec |= cl.classes[i] == CLASS_NVDEC_GM206;
-        has_enc |= cl.classes[i] == CLASS_NVENC_GM206;
-    }
-    printf("[video] CLASSLIST_V2: %u classes; NVDEC 0x%04x %s; NVENC 0x%04x %s\n",
-           cl.count, CLASS_NVDEC_GM206, has_dec ? "present" : "ABSENT",
-           CLASS_NVENC_GM206, has_enc ? "present" : "ABSENT");
-    if (do_alloc && (!has_dec || !has_enc)) {
-        fprintf(stderr, "[video] --alloc requested but one or both Maxwell video classes are absent; refusing\n");
-        st = 0xFFFFFFFFu;
-        goto done;
-    }
-    if (do_alloc) {
-        int rc = probe_allocations();
-        if (rc) st = 0xFFFFFFFFu;
+        NV0080_ALLOC_PARAMETERS dp = {
+            .deviceId = ii.devInst, .hClientShare = g_client,
+            .vaMode = NV_DEVICE_ALLOCATION_VAMODE_MULTIPLE_VASPACES
+        };
+        st = api_alloc(g_client, &g_device, 0x80, &dp);
+        if (st || !g_device) {
+            fprintf(stderr, "[video] device allocation failed: 0x%08x\n", st);
+            rc = 1;
+            goto cleanup;
+        }
     }
 
-done:
+    {
+        struct { NvU32 count; NvU32 classes[200]; } cl;
+        memset(&cl, 0, sizeof(cl));
+        NvU32 st = api_ctrl(g_device, 0x800292, &cl, sizeof(cl));
+        if (st) {
+            fprintf(stderr, "[video] CLASSLIST_V2 failed: 0x%08x\n", st);
+            rc = 1;
+            goto cleanup;
+        }
+        int has_dec = 0, has_enc = 0;
+        for (NvU32 i = 0; i < cl.count && i < 200; i++) {
+            has_dec |= cl.classes[i] == NVB6B0_VIDEO_DECODER;
+            has_enc |= cl.classes[i] == NVD0B7_VIDEO_ENCODER;
+        }
+        printf("[video] CLASSLIST_V2: %u classes; NVDEC 0x%04x %s; NVENC 0x%04x %s\n",
+               cl.count, NVB6B0_VIDEO_DECODER, has_dec ? "present" : "ABSENT",
+               NVD0B7_VIDEO_ENCODER, has_enc ? "present" : "ABSENT");
+        if (!has_dec || !has_enc) rc = 1;
+    }
+
+cleanup:
     if (g_device) {
-        NvU32 fs = api_free(g_client, g_device);
-        printf("[video] FREE device: status 0x%08x\n", fs);
-        if (fs) st = fs;
+        NvU32 st = api_free(g_client, g_device);
+        printf("[video] FREE device: status 0x%08x\n", st);
+        if (st) rc = 1;
+        g_device = 0;
     }
     if (g_client) {
         NVOS00_PARAMETERS f = { .hRoot = g_client, .hObjectOld = g_client };
-        nvrm_xnu_ioctl(g_fd, NV_ESC_RM_FREE, &f, sizeof(f));
-        printf("[video] FREE root client: status 0x%08x\n", f.status);
-        if (!st) st = f.status;
+        if (nvrm_xnu_ioctl(g_fd, NV_ESC_RM_FREE, &f, sizeof(f)) || f.status) {
+            fprintf(stderr, "[video] FREE root client failed: 0x%08x\n", f.status);
+            rc = 1;
+        } else {
+            puts("[video] FREE root client: ok");
+        }
+        g_client = 0;
     }
+out:
     nvrm_xnu_close(g_fd);
-    if (st) {
-        fprintf(stderr, "[video] probe completed with status 0x%08x\n", st);
-        return 1;
-    }
-    puts("[video] probe complete");
-    return 0;
+    puts(rc ? "[video] probe failed" : "[video] read-only probe complete");
+    return rc;
 }
