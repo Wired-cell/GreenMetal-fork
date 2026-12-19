@@ -63,7 +63,7 @@ display.**
 Known costs of the current design: display surfaces use a 4× wide row (34 MB each at 1080p, capped at ten), reading a
 display surface back on the CPU takes about half a second, and the NVK build in use is not an optimised one.
 
-The full lab notebook, in Portuguese and in chronological order, is in [docs/](docs/).
+The full lab notebook, in Portuguese and in chronological order, is in [docs/](docs/). The native desktop activation sequence and the remaining boot-time work are mapped in [docs/NATIVE_METAL_DESKTOP.md](docs/NATIVE_METAL_DESKTOP.md).
 
 ## Is this only for the GTX 960?
 
