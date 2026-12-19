@@ -1,0 +1,82 @@
+name: macOS kext build
+
+on:
+  push:
+    branches: [main, "ci/**"]
+    paths:
+      - "kext/**"
+      - "accel/**"
+      - "fb/**"
+      - "nvrm_r387.h"
+      - ".github/workflows/macos-kext-build.yml"
+  pull_request:
+    paths:
+      - "kext/**"
+      - "accel/**"
+      - "fb/**"
+      - "nvrm_r387.h"
+      - ".github/workflows/macos-kext-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kext-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-kexts:
+    name: Build x86_64 Tahoe kexts
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show build environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          xcrun --find clang
+
+      - name: Validate shell scripts
+        run: |
+          bash -n kext/MaxwellMetal/build.sh
+          bash -n accel/build.sh
+          bash -n fb/build.sh
+
+      - name: Build MaxwellMetal.kext
+        run: bash kext/MaxwellMetal/build.sh
+
+      - name: Build MaxwellAccel.kext
+        run: bash accel/build.sh
+
+      - name: Build MaxwellFB.kext
+        run: bash fb/build.sh
+
+      - name: Record kext metadata
+        if: always()
+        run: |
+          mkdir -p build-report
+          {
+            echo "macOS runner: $(sw_vers -productVersion)"
+            echo "SDK: $(xcrun --sdk macosx --show-sdk-version)"
+            echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
+            find kext accel fb -path '*/build/*.kext/Contents/Info.plist' -print
+          } > build-report/environment.txt
+          find kext accel fb -path '*/build/*.kext' -type d -maxdepth 6 -print > build-report/kext-bundles.txt || true
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenmetal-kexts-${{ github.sha }}
+          path: |
+            kext/MaxwellMetal/build/MaxwellMetal.kext
+            accel/build/MaxwellAccel.kext
+            fb/build/MaxwellFB.kext
+            build-report/
+          if-no-files-found: warn
+          retention-days: 14
