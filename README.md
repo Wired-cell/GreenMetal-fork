@@ -23,6 +23,9 @@ Metal device, and a Metal-composited desktop, on an OS that dropped NVIDIA years
 > and a mistake leaves you at a black screen or a kernel panic. Do not try it without a bootable backup of your EFI and
 > a clone of your system. **Help is wanted**: see [Help wanted](#help-wanted).
 
+> [!CAUTION]
+> The current NVIDIA RM authorization exception is broader than a per-app allowlist. See [the security notes](docs/SECURITY.md); do not use this on a shared or untrusted multi-user system.
+
 ## What this is
 
 Apple's last NVIDIA drivers stopped at Kepler, and NVIDIA's own Web Drivers stopped at High Sierra. On Tahoe a Maxwell
