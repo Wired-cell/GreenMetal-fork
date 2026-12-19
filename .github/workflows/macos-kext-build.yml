@@ -2,7 +2,7 @@ name: macOS kext build
 
 on:
   push:
-    branches: [main, "ci/**"]
+    branches: [main, "ci/**", "video/**"]
     paths:
       - "kext/**"
       - "accel/**"
