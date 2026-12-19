@@ -77,6 +77,8 @@ jobs:
           bash -n kext/deploy/install_metal_boot_arm.sh
           bash -n kext/deploy/install_maxwellmetal.sh
           bash -n kext/deploy/uninstall_maxwellmetal.sh
+          bash -n tools/test-metal-boot-arm.sh
+          bash tools/test-metal-boot-arm.sh
           plutil -lint kext/deploy/local.maxwell.arm-metal-at-boot.plist
 
       - name: Run resource-manager translation tests
