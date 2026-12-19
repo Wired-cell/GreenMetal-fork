@@ -13,7 +13,9 @@ on:
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
+      - "tools/greenmetal-desktop-status.sh"
       - "docs/AMD_PLATFORM.md"
+      - "docs/NATIVE_METAL_DESKTOP.md"
       - ".github/workflows/macos-kext-build.yml"
   pull_request:
     paths:
@@ -70,6 +72,7 @@ jobs:
           bash -n metal/build_plugin.sh
           bash -n nvk/preparar_mesa.sh
           bash -n tools/greenmetal-check.sh
+          bash -n tools/greenmetal-desktop-status.sh
 
       - name: Run resource-manager translation tests
         run: make -C libnvrm387 test
