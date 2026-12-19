@@ -52,11 +52,11 @@ export GREENMETAL_DESKTOP_MAX_WAIT=2
 export GREENMETAL_DESKTOP_POLL_INTERVAL=1
 export SWITCH_MARKER="$T/switched"
 
-MODE=ready "$HELPER"
+MODE=ready bash "$HELPER"
 test -f "$SWITCH_MARKER"
 
 rm -f "$SWITCH_MARKER"
-GREENMETAL_DESKTOP_MAX_WAIT=0 MODE=missing "$HELPER" && {
+GREENMETAL_DESKTOP_MAX_WAIT=0 MODE=missing bash "$HELPER" && {
   echo "expected readiness timeout" >&2
   exit 1
 }
