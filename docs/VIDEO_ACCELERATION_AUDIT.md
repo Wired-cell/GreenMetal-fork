@@ -33,6 +33,14 @@ References:
 - NVIDIA's 615.78.08 open kernel module headers do provide the Maxwell class identifiers `NVB6B0_VIDEO_DECODER` and `NVD0B7_VIDEO_ENCODER`. The corresponding class headers identify the classes, but do not provide a Maxwell-specific video method sequence. The shared `nvdec_drv.h` / `nvenc_drv.h` documentation is useful, but method compatibility with GM206 still needs evidence.
 - The existing `libnvrm387` translation layer is a promising transport for the decoder/encoder's RM requests, but its video-specific object parameters, engine controls, notification path and memory layout have not been ported.
 
+## 2.1. Current porting work
+
+Draft PR #4 adds the first narrow step in this direction: the r387 translator now recognizes
+the Maxwell NVDEC/NVENC class IDs, requires them to be children of a valid Maxwell GPFIFO
+channel, validates the 12-byte allocation structures, and forwards those structures to r387.
+Mock-transport tests cover both classes and invalid parameters. This is not yet evidence that
+r387 accepts the objects on a physical GM206; that hardware test remains outstanding.
+
 ## 3. Licensing boundary
 
 The `mickys/nvenc` source is MIT and can be considered as a separately attributed component, preserving its license and source provenance.
