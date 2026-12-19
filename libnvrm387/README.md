@@ -35,9 +35,10 @@ make video-probe
 sudo ./build/test_video_classes
 ```
 
-O probe consulta apenas `CARD_INFO` e `CLASSLIST_V2`, confirmando se o RM r387 publica
-as classes Maxwell NVDEC `0xB6B0` e NVENC `0xD0B7`. Não aloca objetos de engine, canais,
-superfícies, não envia comandos e não toca no display.
+O probe cria e libera objetos temporários de cliente/dispositivo no RM e consulta
+`CARD_INFO` e `CLASSLIST_V2`, confirmando se o RM r387 publica as classes Maxwell NVDEC
+`0xB6B0` e NVENC `0xD0B7`. Não aloca objetos de engine, canais ou superfícies, não envia
+comandos e não toca no display.
 
 Os objetos NVDEC/NVENC são filhos de um canal GPFIFO válido. A alocação real será testada
 numa etapa posterior, depois de preparar o canal e validar seus parâmetros r387. Este probe
