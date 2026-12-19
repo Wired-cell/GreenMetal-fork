@@ -108,6 +108,13 @@ static int nvda_listener(kauth_cred_t cred, void *idata, kauth_action_t action,
 
 static bool boot_arg_off(void)
 {
+    // Match the accelerator's opt-out so nvaccel=0 / -nvacceloff disables the whole
+    // GreenMetal path, including the backend bridge (not just MaxwellAccel).
+    int disabled = 0;
+    if (PE_parse_boot_argn("-nvacceloff", &disabled, sizeof disabled)) return true;
+    uint32_t accel = 1;
+    if (PE_parse_boot_argn("nvaccel", &accel, sizeof accel) && accel == 0) return true;
+
     bool off = false;
     IORegistryEntry *opts = IORegistryEntry::fromPath("/options", gIODTPlane);
     if (opts) {
@@ -347,7 +354,7 @@ IOReturn MaxwellMetal::callPlatformFunction(const OSSymbol *fn, bool wait, void 
 bool MaxwellMetal::start(IOService *provider)
 {
     if (boot_arg_off()) {
-        LOG("-mmeoff nos boot-args: nada publicado");
+        LOG("-mmeoff / -nvacceloff / nvaccel=0 nos boot-args: nada publicado");
         return false;
     }
     if (!IOService::start(provider)) return false;

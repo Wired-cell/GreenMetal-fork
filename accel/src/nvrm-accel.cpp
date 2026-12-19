@@ -103,6 +103,7 @@ static IOReturn nvMxCall(const OSSymbol *fn, void *p1, void *p2 = nullptr)
     return (b && fn) ? b->callPlatformFunction(fn, false, p1, p2, nullptr, nullptr) : kIOReturnNotAttached;
 }
 #include "nvaccel_stubs.h"
+#include "../nvaccel_boot_policy.h"
 #include "nvkms-kapi.h"
 #include <sys/sysctl.h>
 #include <libkern/OSAtomic.h>
@@ -142,6 +143,8 @@ static volatile SInt64 gCntVmAlloc, gCntVmAllocBytes, gCntVmDealloc, gCntVmDeall
                        gCntResNew, gCntResFree, gCntMapCommit, gCntMapRelease, gCntMapFree;
 static void nvaccelInstallSysctl(void);
 static int gNvAccelArmed = 0;
+// After explicit nvaccel=1, the tested GM206 GTX 960 auto-arms; other NVIDIA GPUs may need nvaccelarm=1.
+static int gNvDefaultArm = 0;
 // 1 once the headless check restored the plugin name without arming (no NVIDIA display head). The Metal plugin reads it:
 // a headless GPU hands frames to another GPU's WindowServer through system memory, so IOSurfaces must be copied out.
 static int gNvHeadless = 0;
@@ -196,6 +199,10 @@ OSDefineMetaClassAndStructors(NVEventMachine, IOAccelEventMachineFast2)
 static void (*gEnableAccel)(const char *why) = nullptr;
 static int gNvScanout = 0;
 static int gNvAperture = 0;
+// Read-only truth source for the legacy display-pipe scanout gate. debug.nvaccelfb reads the
+// armed bit, not the last value written (3), so userspace must not infer scanout from it.
+SYSCTL_INT(_debug, OID_AUTO, nvaccel_scanout, CTLFLAG_RD | CTLFLAG_LOCKED | CTLFLAG_KERN,
+           &gNvScanout, 0, "1 = legacy display-pipe scanout gate is open (debug.nvaccelfb >= 3)");
 class NVDisplayMachine : public IOAccelLegacyDisplayMachine {
     OSDeclareDefaultStructors(NVDisplayMachine)
     NM_TAHOE_FWD(NVDisplayMachine)
@@ -358,8 +365,12 @@ public:
         NVAccel *me = (NVAccel *)p0;
         if (!me || gNvAccelArmed) return;
         IOSleep(500);
-        ALOG("nvaccelarm=1: registrando o framebuffer (auto-arm)");
+        ALOG("boot auto-arm: registrando o framebuffer");
         me->registerFramebuffer(1);
+        // On Maxwell the NVIDIA display family may already count all six heads (6 -> 6), so
+        // registerFramebuffer() does not call onCountGrewLocked(). Arm explicitly just as the
+        // debug.nvaccelfb=1 sysctl path does; otherwise nvaccelarm=1 silently leaves Metal hidden.
+        me->armNow("nvaccelarm/default-GM206");
     }
     IONotifier *fIntelNote = nullptr;
     static NVAccel *gAccel;
@@ -402,9 +413,12 @@ public:
         // Porte Maxwell: com o boot-arg nvaccelarm=1 o head 0 se registra sozinho (o mesmo que sysctl debug.nvaccelfb=1),
         // fora deste contexto de notificacao, para o WindowServer achar o dispositivo Metal ja no boot
         { int arm = 0;
-          if (idx == 0 && !gNvAccelArmed && PE_parse_boot_argn("nvaccelarm", &arm, sizeof arm) && arm) {
+          const bool bootArm = gNvDefaultArm ||
+              (PE_parse_boot_argn("nvaccelarm", &arm, sizeof arm) && arm);
+          if (idx == 0 && !gNvAccelArmed && bootArm) {
               if (!me->fArmCall) me->fArmCall = thread_call_allocate(&NVAccel::armCallFired, me);
-              if (me->fArmCall) { thread_call_enter_delayed(me->fArmCall, 0); ALOG("nvaccelarm=1: auto-arm agendado"); }
+              if (me->fArmCall) { thread_call_enter_delayed(me->fArmCall, 0); ALOG("boot auto-arm agendado"); }
+              else ALOG("boot auto-arm FAILED: thread_call_allocate returned NULL");
           } }
         if (gNvAccelArmed)
             ALOG("  index %u published AFTER the arm: it gets a pipe only when debug.nvaccelfb=3 is written again, "
@@ -814,9 +828,22 @@ public:
             ALOG("NMXGPU drives %04x:%04x - starting", pci->configRead16(0x00), pci->configRead16(0x02));
         }
 #else
+        int disabled = 0;
+        const bool forceOff = PE_parse_boot_argn("-nvacceloff", &disabled, sizeof disabled);
         uint32_t gate = 0;
-        if (!PE_parse_boot_argn("nvaccel", &gate, sizeof gate) || !gate) { ALOG("boot-arg nvaccel=1 absent: NOT starting (boot-loop guard)"); return false; }
-        if (IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider)) {
+        const bool hasGate = PE_parse_boot_argn("nvaccel", &gate, sizeof gate);
+        IOPCIDevice *pci = OSDynamicCast(IOPCIDevice, provider);
+        const uint16_t vendor = pci ? pci->configRead16(0x00) : 0;
+        const uint16_t device = pci ? pci->configRead16(0x02) : 0;
+        const NvAccelBootPolicy bootPolicy = nvaccel_boot_policy(vendor, device, hasGate, gate, forceOff);
+        if (!bootPolicy.start) {
+            ALOG("boot policy: NOT starting %04x:%04x (nvaccel=1 opts in other GPUs; nvaccel=0 or -nvacceloff opts out)", vendor, device);
+            return false;
+        }
+        gNvDefaultArm = bootPolicy.autoArm ? 1 : 0;
+        ALOG("boot policy: starting %04x:%04x%s", vendor, device,
+             gNvDefaultArm ? " (tested GM206 auto-arm)" : " (explicit nvaccel=1)");
+        if (pci) {
             unsigned waited = 0;
             while ((!nvMxClaimed(pci) || !nvMxBackend()) && waited < 300) { IOSleep(100); waited++; }
             if (!nvMxClaimed(pci) || !nvMxBackend()) {
@@ -1754,6 +1781,7 @@ static void nvaccelInstallSysctl(void)
     gSysctlInstalled = true;
 #else
     sysctl_register_oid(&sysctl__debug_nvaccelfb);
+    sysctl_register_oid(&sysctl__debug_nvaccel_scanout);
     sysctl_register_oid(&sysctl__debug_nvaccel_headless);
     sysctl_register_oid(&sysctl__debug_nvaccel_vm_alloc);       sysctl_register_oid(&sysctl__debug_nvaccel_vm_alloc_bytes);
     sysctl_register_oid(&sysctl__debug_nvaccel_vm_dealloc);     sysctl_register_oid(&sysctl__debug_nvaccel_vm_dealloc_bytes);
