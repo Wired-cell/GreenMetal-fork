@@ -16,10 +16,8 @@ install -o root -g wheel -m 644 "$D/local.maxwell.metal-desktop-at-boot.plist" "
 /usr/bin/plutil -lint "$PLIST" || exit 1
 /bin/launchctl enable "$LABEL" >/dev/null 2>&1 || true
 /bin/launchctl bootout system "$PLIST" >/dev/null 2>&1 || true
-/bin/launchctl bootstrap system "$PLIST" || {
-  echo "could not bootstrap $LABEL (files remain installed)"; exit 1;
-}
-echo "Installed $LABEL. On the next boot it waits for NVAccel + MaxwellFB to be open"
+echo "Installed and enabled $LABEL for the next boot. The current desktop is not changed."
+echo "On boot it waits for NVAccel + MaxwellFB to be open"
 echo "by WindowServer, then performs one legacy Metal compositor switch."
 echo "It does not enable IOPresentment/zero-copy and will not retry a failed WindowServer restart."
 echo "Log: /var/log/greenmetal-desktop-boot.log"
