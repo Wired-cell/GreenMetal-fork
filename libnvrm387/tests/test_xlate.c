@@ -377,6 +377,44 @@ int main(void)
     r = last(NV387_ESC_RM_ALLOC);
     CHECK(st == NV_OK && ((NVOS21_PARAMETERS_R387 *)r->p)->pAllocParms == 0, "NULL");
 
+    TEST("NVDEC GM206 0xB6B0: exige canal Maxwell e encaminha params r615 de 12 bytes");
+    NV_NVDEC_ALLOCATION_PARAMETERS nd = { .size = sizeof(nd), .prohibitMultipleInstances = 0, .engineInstance = 0 };
+    NvHandle hDec = 0xD000B6B0;
+    st = api_alloc(hc, hChan, &hDec, NVB6B0_VIDEO_DECODER, &nd);
+    r = last(NV387_ESC_RM_ALLOC);
+    NVOS21_PARAMETERS_R387 *vd = (void *)r->p;
+    CHECK(st == NV_OK && vd->hObjectParent == hChan && vd->hClass == NVB6B0_VIDEO_DECODER,
+          "st 0x%x parent 0x%x class 0x%x", st, vd->hObjectParent, vd->hClass);
+    CHECK(r->apValid && !memcmp(r->ap, &nd, sizeof(nd)), "NVDEC params size %u instance %u",
+          ((NV_NVDEC_ALLOCATION_PARAMETERS *)r->ap)->size,
+          ((NV_NVDEC_ALLOCATION_PARAMETERS *)r->ap)->engineInstance);
+    CHECK(api_free(hc, hDec) == NV_OK, "FREE NVDEC");
+
+    TEST("NVDEC recusa pai que nao e canal, tamanho errado e engineInstance inexistente");
+    NvHandle hDecBad = 0xD000B6B1;
+    before = g_n;
+    CHECK(api_alloc(hc, hDev, &hDecBad, NVB6B0_VIDEO_DECODER, &nd) == NV_ERR_INVALID_ARGUMENT && g_n == before,
+          "pai device recusado sem escape");
+    NV_NVDEC_ALLOCATION_PARAMETERS ndBad = nd; ndBad.size++;
+    CHECK(api_alloc(hc, hChan, &hDecBad, NVB6B0_VIDEO_DECODER, &ndBad) == NV_ERR_INVALID_ARGUMENT && g_n == before,
+          "tamanho NVDEC invalido recusado");
+    ndBad = nd; ndBad.engineInstance = 1;
+    CHECK(api_alloc(hc, hChan, &hDecBad, NVB6B0_VIDEO_DECODER, &ndBad) == NV_ERR_NOT_SUPPORTED && g_n == before,
+          "instancia NVDEC inexistente recusada");
+
+    TEST("NVENC GM206 0xD0B7: exige canal Maxwell e encaminha params r615 de 12 bytes");
+    NV_NVENC_ALLOCATION_PARAMETERS ne = { .size = sizeof(ne), .prohibitMultipleInstances = 0, .engineInstance = 0 };
+    NvHandle hEnc = 0xD000D0B7;
+    st = api_alloc(hc, hChan, &hEnc, NVD0B7_VIDEO_ENCODER, &ne);
+    r = last(NV387_ESC_RM_ALLOC);
+    NVOS21_PARAMETERS_R387 *ve = (void *)r->p;
+    CHECK(st == NV_OK && ve->hObjectParent == hChan && ve->hClass == NVD0B7_VIDEO_ENCODER,
+          "st 0x%x parent 0x%x class 0x%x", st, ve->hObjectParent, ve->hClass);
+    CHECK(r->apValid && !memcmp(r->ap, &ne, sizeof(ne)), "NVENC params size %u instance %u",
+          ((NV_NVENC_ALLOCATION_PARAMETERS *)r->ap)->size,
+          ((NV_NVENC_ALLOCATION_PARAMETERS *)r->ap)->engineInstance);
+    CHECK(api_free(hc, hEnc) == NV_OK, "FREE NVENC");
+
     TEST("copy engine 0xB0B5 no canal de graficos: NULL da 0x40, lib acha a GRCE por VERSION_0");
     NvHandle hCe = 0xD000B0B5;
     st = api_alloc(hc, hChan, &hCe, 0xB0B5, NULL);
