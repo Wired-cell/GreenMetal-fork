@@ -20,6 +20,7 @@ has_plugin() {
 case "$MAX_WAIT:$POLL_INTERVAL" in
   *[!0-9:]*|:*) log "invalid wait configuration"; exit 2 ;;
 esac
+[ "$POLL_INTERVAL" -gt 0 ] || { log "poll interval must be greater than zero"; exit 2; }
 [ "$(id -u)" -eq 0 ] || { log "must run as root"; exit 2; }
 
 elapsed=0
