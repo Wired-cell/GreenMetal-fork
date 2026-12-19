@@ -93,7 +93,7 @@ jobs:
             plutil -lint "$bundle/Contents/Info.plist"
             executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")
             test -f "$bundle/Contents/MacOS/$executable"
-            lipo -verify_arch x86_64 "$bundle/Contents/MacOS/$executable"
+            lipo "$bundle/Contents/MacOS/$executable" -verify_arch x86_64
             echo "validated: $bundle ($executable)"
           done
 
