@@ -9,6 +9,7 @@ on:
       - "fb/**"
       - "agdc/**"
       - "metal/**"
+      - "nvk/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
@@ -21,6 +22,7 @@ on:
       - "fb/**"
       - "agdc/**"
       - "metal/**"
+      - "nvk/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
@@ -66,6 +68,7 @@ jobs:
           bash -n fb/build.sh
           bash -n agdc/build.sh
           bash -n metal/build_plugin.sh
+          bash -n nvk/preparar_mesa.sh
           bash -n tools/greenmetal-check.sh
 
       - name: Run resource-manager translation tests
@@ -85,6 +88,9 @@ jobs:
 
       - name: Build MaxwellAGDC.kext
         run: bash agdc/build.sh
+
+      - name: Prepare pinned Mesa/NVK headers for the Metal plugin
+        run: bash nvk/preparar_mesa.sh
 
       - name: Build Metal user-space plugin
         run: bash metal/build_plugin.sh
