@@ -8,6 +8,7 @@ on:
       - "accel/**"
       - "fb/**"
       - "agdc/**"
+      - "metal/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
@@ -19,6 +20,7 @@ on:
       - "accel/**"
       - "fb/**"
       - "agdc/**"
+      - "metal/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
       - "tools/greenmetal-check.sh"
@@ -63,6 +65,7 @@ jobs:
           bash -n accel/build.sh
           bash -n fb/build.sh
           bash -n agdc/build.sh
+          bash -n metal/build_plugin.sh
           bash -n tools/greenmetal-check.sh
 
       - name: Run resource-manager translation tests
@@ -83,6 +86,9 @@ jobs:
       - name: Build MaxwellAGDC.kext
         run: bash agdc/build.sh
 
+      - name: Build Metal user-space plugin
+        run: bash metal/build_plugin.sh
+
       - name: Validate kext bundles and architecture
         run: |
           set -euo pipefail
@@ -91,6 +97,7 @@ jobs:
             accel/build/MaxwellAccel.kext \
             fb/build/MaxwellFB.kext \
             agdc/build/MaxwellAGDC.kext
+            metal/out-lib/NVMTLDriver
           do
             test -d "$bundle"
             plutil -lint "$bundle/Contents/Info.plist"
@@ -99,6 +106,8 @@ jobs:
             lipo "$bundle/Contents/MacOS/$executable" -verify_arch x86_64
             echo "validated: $bundle ($executable)"
           done
+          test -f metal/out-lib/NVMTLDriver
+          lipo metal/out-lib/NVMTLDriver -verify_arch x86_64
 
       - name: Record build metadata
         if: always()
