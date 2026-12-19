@@ -7,6 +7,19 @@ Exige root (ou o boot-arg `nvrm=0x8`).
 O NVK continua falando r615 (structs de `open-gpu-kernel-modules` 615.78.08). A lib traduz para a r387.
 O layout r387 está em `../nvrm_r387.h`; a receita testada na GPU, em `../docs/ANALISE_RM.md` §7d.
 
+## Build dependency
+
+The translation tests and library use the NVIDIA RM interface headers from
+[open-gpu-kernel-modules 615.78.08](https://github.com/NVIDIA/open-gpu-kernel-modules/tree/615.78.08).
+Populate `../ref/ogkm` before running the Makefile. The repository's
+`nvk/preparar_mesa.sh` downloads this pinned tree automatically when assembling NVK.
+For a standalone `libnvrm387` build:
+
+```bash
+mkdir -p ../ref
+git clone --depth 1 --branch 615.78.08 https://github.com/NVIDIA/open-gpu-kernel-modules.git ../ref/ogkm
+```
+
 ## Build
 
 ```
