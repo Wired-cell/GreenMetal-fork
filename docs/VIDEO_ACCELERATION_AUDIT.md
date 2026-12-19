@@ -74,4 +74,9 @@ Do **not** copy the current NullMoth plugin's VideoToolbox loader into GreenMeta
 
 ## 6. Immediate next engineering task
 
-Before porting the full VideoToolbox layer, add a tiny read-only RM probe for the GTX 960 that reports the class list and confirms whether r387 accepts allocation of the `0xB6B0` NVDEC and `0xD0B7` NVENC objects under the device. Then build the smallest possible NVDEC channel test. This separates "the RM exposes the class" from "the engine can be allocated and submitted to" without involving the desktop.
+1. Run a read-only RM probe that checks the GTX 960 PCI ID and reports whether `0xB6B0` and `0xD0B7` appear in `CLASSLIST_V2`. The probe must not allocate video objects or touch the display.
+2. Prepare a valid Maxwell GPFIFO channel using the already-understood r387 channel path, but do not submit decoder/encoder commands.
+3. Allocate and free the NVDEC/NVENC engine objects **as children of that channel**, with the class-specific 12-byte allocation parameters. These are not standalone device children.
+4. Only after allocation and teardown work should the project add a minimal H.264 decode submission and inspect one output surface.
+
+This sequence distinguishes class visibility, engine-object allocation and actual engine execution. It avoids involving WindowServer or the experimental desktop switch-over.
