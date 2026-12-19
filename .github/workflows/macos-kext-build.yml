@@ -21,6 +21,8 @@ on:
       - "agdc/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
+      - "tools/greenmetal-check.sh"
+      - "docs/AMD_PLATFORM.md"
       - ".github/workflows/macos-kext-build.yml"
   workflow_dispatch:
 
