@@ -20,7 +20,7 @@ if [ -n "$ws" ]; then ok "WindowServer running (pid $ws)"; else bad "WindowServe
 if launchctl print system/com.apple.WindowServer >/dev/null 2>&1; then ok "WindowServer launchd service registered"; else info "could not inspect WindowServer launchd service"; fi
 
 echo "== GreenMetal services"
-for c in MaxwellMetal NVAccel MaxwellFB MaxwellAGDC; do
+for c in MaxwellMetal NVAccel MaxwellFB; do
   if has_service "$c"; then ok "$c service present"; else info "$c service not found"; fi
 done
 if ioreg -r -c NVAccel -d 1 -l 2>/dev/null | grep -q 'MetalPluginName'; then
