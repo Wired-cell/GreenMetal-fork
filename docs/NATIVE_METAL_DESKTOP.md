@@ -25,7 +25,7 @@ These results are reference-machine results, not yet results on every GreenMetal
 The code currently separates several stages:
 
 1. `nvaccel=1` allows the Maxwell accelerator path to start.
-2. `nvaccelarm=1` schedules the accelerator's framebuffer registration after head 0 is published. The delayed call avoids doing the arm operation inside the IOKit publication callback.
+2. `nvaccelarm=1` schedules the accelerator's framebuffer registration after head 0 is published. The delayed call avoids doing the arm operation inside the IOKit publication callback. This is the framebuffer/scanout arm, **not** the separate Metal-plugin arm.
 3. `MaxwellFBNub` waits asynchronously for the MaxwellMetal backend's home scanout surface and the monitor EDID before publishing the MaxwellFB service. This avoids holding up GFX0/RM startup.
 4. `local.maxwell.mxfb-ws` waits for MaxwellFB and restarts WindowServer once if WindowServer has not opened that framebuffer.
 5. The full desktop transition in `kext/troca/10_metal_total.sh` additionally:
@@ -38,6 +38,14 @@ The code currently separates several stages:
    - restores the CPU path if its safety checks fail, and installs a WindowServer death guard.
 
 The existing `local.maxwell.mxfb-ws` daemon is therefore not a complete Metal-desktop activator. It only makes sure WindowServer notices the late-published framebuffer. The full Metal/IOPresentment transition still has additional state and rollback logic in `10_metal_total.sh`.
+
+There are three distinct boot-time states, which must not be conflated:
+
+- `nvaccel=1`: starts the MaxwellAccel path.
+- `nvaccelarm=1`: arms/registers the accelerator framebuffer path after head 0 is ready.
+- `debug.maxwell_metal=1`: a separate `MaxwellMetal.kext` sysctl that writes `MetalPluginName=NVMTLDriver` and `MetalPluginClassName=NVMTLDevice` onto `nvAccelerator`. The current kext initializes this to **off** on every boot. `kext/deploy/pos_boot.sh` currently enables it manually after login. Therefore the current `nvaccelarm=1` boot argument does **not** by itself guarantee that the Metal plugin is available from boot.
+
+The next boot-activation task is to make plugin arming deterministic after the NVIDIA accelerator has published, without racing IOKit startup. A bounded launchd helper or an in-kernel deferred arm can be evaluated; it must verify the target service, publish the plugin once, record success, and time out without destabilizing WindowServer. WindowServer Metal composition remains a separate stage: the current documented route uses `5_metal_windowserver.sh` for the legacy compositor or `10_metal_total.sh` for IOPresentment.
 
 ## Priority order
 
@@ -99,3 +107,13 @@ Until then, use the existing manual transition script and its rollback logic. Do
 ## Next implementation task
 
 Audit the activation state transitions in `NVAccel`, `MaxwellFB`, `MaxwellAGDC` and `10_metal_total.sh`. Identify which conditions can be queried without side effects, then add a read-only desktop-state diagnostic. After that, factor the existing transition into idempotent stages and add tests for the shell orchestration. Only then consider a launchd auto-activation service.
+
+
+## Boot-time Metal requirement (not yet implemented)
+
+The required end state is two independent guarantees:
+
+1. **Metal device availability from boot:** the plugin properties must be published only after `nvAccelerator` exists. The present `debug.maxwell_metal` control is runtime-only and resets to off on each boot; the post-boot helper currently performs the arm manually.
+2. **WindowServer Metal composition from boot:** the compositor transition must happen only after the plugin, accelerator, MaxwellFB and AGDC are all ready. It needs a health check and an automatic CPU-compositor rollback.
+
+Do not claim `nvaccelarm=1` satisfies either guarantee. It handles the accelerator framebuffer arm, not the Metal plugin property or the WindowServer compositor. A future boot agent must be bounded, idempotent, log its state, and have a single-shot restart policy. Until that exists and is tested, keep boot on the CPU-composited recovery desktop and use the manual scripts.
