@@ -10,6 +10,8 @@ on:
       - "agdc/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
+      - "tools/greenmetal-check.sh"
+      - "docs/AMD_PLATFORM.md"
       - ".github/workflows/macos-kext-build.yml"
   pull_request:
     paths:
@@ -38,6 +40,14 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Check out NVIDIA RM headers used by libnvrm387
+        uses: actions/checkout@v4
+        with:
+          repository: NVIDIA/open-gpu-kernel-modules
+          ref: 615.78.08
+          path: ref/ogkm
+          persist-credentials: false
+
       - name: Show build environment
         run: |
           sw_vers
@@ -51,6 +61,7 @@ jobs:
           bash -n accel/build.sh
           bash -n fb/build.sh
           bash -n agdc/build.sh
+          bash -n tools/greenmetal-check.sh
 
       - name: Run resource-manager translation tests
         run: make -C libnvrm387 test
