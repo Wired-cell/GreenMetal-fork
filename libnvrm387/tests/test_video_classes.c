@@ -142,7 +142,7 @@ int main(int argc, char **argv)
         goto done;
     }
 
-    NV0080_ALLOC_PARAMETERS dp = { .deviceId = ii.devInst, .hClientShare = g_client };
+    NV0080_ALLOC_PARAMETERS dp = { .deviceId = ii.devInst, .hClientShare = g_client,\n                                  .vaMode = NV_DEVICE_ALLOCATION_VAMODE_MULTIPLE_VASPACES };
     NvHandle hd = 0;
     st = api_alloc(g_client, &hd, 0x80, &dp);
     if (st || !hd) {
