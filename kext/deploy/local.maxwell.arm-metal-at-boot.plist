@@ -19,6 +19,6 @@
   <key>StandardOutPath</key>
   <string>/var/log/greenmetal-metal-arm.log</string>
   <key>StandardErrorPath</key>
-  <string>/var/log/greenmetal-metal-arm.log</string>
+  <string>/var/log/greenmetal-metal-arm.err</string>
 </dict>
 </plist>
