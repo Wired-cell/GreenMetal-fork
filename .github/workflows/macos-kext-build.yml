@@ -7,6 +7,8 @@ on:
       - "kext/**"
       - "accel/**"
       - "fb/**"
+      - "agdc/**"
+      - "libnvrm387/**"
       - "nvrm_r387.h"
       - ".github/workflows/macos-kext-build.yml"
   pull_request:
@@ -14,6 +16,8 @@ on:
       - "kext/**"
       - "accel/**"
       - "fb/**"
+      - "agdc/**"
+      - "libnvrm387/**"
       - "nvrm_r387.h"
       - ".github/workflows/macos-kext-build.yml"
   workflow_dispatch:
@@ -27,7 +31,7 @@ concurrency:
 
 jobs:
   build-kexts:
-    name: Build x86_64 Tahoe kexts
+    name: Build and test x86_64 Tahoe components
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -46,6 +50,10 @@ jobs:
           bash -n kext/MaxwellMetal/build.sh
           bash -n accel/build.sh
           bash -n fb/build.sh
+          bash -n agdc/build.sh
+
+      - name: Run resource-manager translation tests
+        run: make -C libnvrm387 test
 
       - name: Build MaxwellMetal.kext
         run: bash kext/MaxwellMetal/build.sh
@@ -56,7 +64,27 @@ jobs:
       - name: Build MaxwellFB.kext
         run: bash fb/build.sh
 
-      - name: Record kext metadata
+      - name: Build MaxwellAGDC.kext
+        run: bash agdc/build.sh
+
+      - name: Validate kext bundles and architecture
+        run: |
+          set -euo pipefail
+          for bundle in \
+            kext/MaxwellMetal/build/MaxwellMetal.kext \
+            accel/build/MaxwellAccel.kext \
+            fb/build/MaxwellFB.kext \
+            agdc/build/MaxwellAGDC.kext
+          do
+            test -d "$bundle"
+            plutil -lint "$bundle/Contents/Info.plist"
+            executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")
+            test -f "$bundle/Contents/MacOS/$executable"
+            lipo -verify_arch x86_64 "$bundle/Contents/MacOS/$executable"
+            echo "validated: $bundle ($executable)"
+          done
+
+      - name: Record build metadata
         if: always()
         run: |
           mkdir -p build-report
@@ -64,9 +92,12 @@ jobs:
             echo "macOS runner: $(sw_vers -productVersion)"
             echo "SDK: $(xcrun --sdk macosx --show-sdk-version)"
             echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
-            find kext accel fb -path '*/build/*.kext/Contents/Info.plist' -print
+            find kext accel fb agdc -path '*/build/*.kext/Contents/Info.plist' -print
           } > build-report/environment.txt
-          find kext accel fb -path '*/build/*.kext' -type d -maxdepth 6 -print > build-report/kext-bundles.txt || true
+          find kext accel fb agdc -type d -name '*.kext' -print > build-report/kext-bundles.txt
+          for f in libnvrm387/build/test_xlate libnvrm387/build/libnvrm387.a; do
+            test ! -e "$f" || shasum -a 256 "$f"
+          done > build-report/test-and-library-sha256.txt
 
       - name: Upload build artifacts
         if: always()
@@ -77,6 +108,9 @@ jobs:
             kext/MaxwellMetal/build/MaxwellMetal.kext
             accel/build/MaxwellAccel.kext
             fb/build/MaxwellFB.kext
+            agdc/build/MaxwellAGDC.kext
+            libnvrm387/build/test_xlate
+            libnvrm387/build/libnvrm387.a
             build-report/
           if-no-files-found: warn
           retention-days: 14
