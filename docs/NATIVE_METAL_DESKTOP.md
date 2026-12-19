@@ -45,7 +45,11 @@ There are three distinct boot-time states, which must not be conflated:
 - `nvaccelarm=1`: arms/registers the accelerator framebuffer path after head 0 is ready.
 - `debug.maxwell_metal=1`: a separate `MaxwellMetal.kext` sysctl that writes `MetalPluginName=NVMTLDriver` and `MetalPluginClassName=NVMTLDevice` onto `nvAccelerator`. The current kext initializes this to **off** on every boot. `kext/deploy/pos_boot.sh` currently enables it manually after login. Therefore the current `nvaccelarm=1` boot argument does **not** by itself guarantee that the Metal plugin is available from boot.
 
-The next boot-activation task is to make plugin arming deterministic after the NVIDIA accelerator has published, without racing IOKit startup. A bounded launchd helper or an in-kernel deferred arm can be evaluated; it must verify the target service, publish the plugin once, record success, and time out without destabilizing WindowServer. WindowServer Metal composition remains a separate stage: the current documented route uses `5_metal_windowserver.sh` for the legacy compositor or `10_metal_total.sh` for IOPresentment.
+The boot-time plugin arm is now implemented on the `boot/metal-plugin-arm` branch: stage one installs a bounded LaunchDaemon which waits for the NVIDIA Web Driver's `nvAccelerator`, then invokes the existing `debug.maxwell_metal=1` sysctl and verifies both plugin properties. On stage two, it accepts the `NVAccel` service when its IOKit personality already publishes those properties. It times out after five minutes, logs to `/var/log/greenmetal-metal-arm.log`, and never restarts WindowServer or changes CoreDisplay settings. This is code/CI validation only until exercised on a Tahoe GM206 system.
+
+The word `arm` in `nvaccelarm=1` is a verb (arm the framebuffer registration after head 0 is published), not a reference to the ARM CPU architecture or Apple Silicon. It remains separate from `debug.maxwell_metal=1`.
+
+WindowServer Metal composition remains a separate stage: the current documented route uses `5_metal_windowserver.sh` for the legacy compositor or `10_metal_total.sh` for IOPresentment. The automatic plugin arm does not yet switch the desktop compositor.
 
 ## Priority order
 
