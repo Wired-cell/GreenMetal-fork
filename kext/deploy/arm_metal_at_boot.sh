@@ -35,6 +35,10 @@ while [ "$elapsed" -le "$MAX_WAIT" ]; do
 
   nvidia_accel=$("$IOREG_BIN" -r -c nvAccelerator -d 1 -l 2>/dev/null || true)
   if [ -n "$nvidia_accel" ]; then
+    if has_plugin "$nvidia_accel"; then
+      log "nvAccelerator already advertises NVMTLDriver"
+      exit 0
+    fi
     if "$SYSCTL_BIN" -w debug.maxwell_metal=1 >/dev/null 2>&1; then
       nvidia_accel=$("$IOREG_BIN" -r -c nvAccelerator -d 1 -l 2>/dev/null || true)
       if has_plugin "$nvidia_accel"; then
