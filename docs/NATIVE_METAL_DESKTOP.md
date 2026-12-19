@@ -49,7 +49,9 @@ The boot-time plugin arm is now implemented on the `boot/metal-plugin-arm` branc
 
 The word `arm` in `nvaccelarm=1` is a verb (arm the framebuffer registration after head 0 is published), not a reference to the ARM CPU architecture or Apple Silicon. It remains separate from `debug.maxwell_metal=1`.
 
-WindowServer Metal composition remains a separate stage: the current documented route uses `5_metal_windowserver.sh` for the legacy compositor or `10_metal_total.sh` for IOPresentment. The automatic plugin arm does not yet switch the desktop compositor.
+The desktop boot switch is now implemented separately on the `boot/windowserver-metal` branch as an optional LaunchDaemon. After stage two, `install_metal_desktop_boot.sh` enables it for the next boot. It waits for NVAccel's plugin properties, MaxwellFB, an opened framebuffer user client, the relevant sysctls and WindowServer; then it invokes the existing `5_metal_windowserver.sh` once. It deliberately selects the legacy compositor path (`debug.nvaccel_iop=0`), not IOPresentment/zero-copy. It has a ten-minute readiness timeout and does not loop/retry a failed WindowServer restart. This code has CI-level shell/plist tests but still needs a real Tahoe/GM206 boot test.
+
+The existing `10_metal_total.sh` remains the separate manual IOPresentment path with its own counters and watchdog. The plugin-arm and compositor-switch daemons are separate so that making Metal available to apps does not itself force a WindowServer restart.
 
 ## Priority order
 

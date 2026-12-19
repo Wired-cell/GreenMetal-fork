@@ -79,7 +79,13 @@ jobs:
           bash -n kext/deploy/uninstall_maxwellmetal.sh
           bash -n tools/test-metal-boot-arm.sh
           sudo bash tools/test-metal-boot-arm.sh
+          bash -n kext/troca/metal_desktop_at_boot.sh
+          bash -n kext/troca/install_metal_desktop_boot.sh
+          bash -n kext/troca/uninstall_metal_desktop_boot.sh
+          bash -n tools/test-metal-desktop-boot.sh
+          sudo bash tools/test-metal-desktop-boot.sh
           plutil -lint kext/deploy/local.maxwell.arm-metal-at-boot.plist
+          plutil -lint kext/troca/local.maxwell.metal-desktop-at-boot.plist
 
       - name: Run resource-manager translation tests
         run: make -C libnvrm387 test
