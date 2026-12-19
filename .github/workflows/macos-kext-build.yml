@@ -68,6 +68,9 @@ jobs:
       - name: Run resource-manager translation tests
         run: make -C libnvrm387 test
 
+      - name: Build GM206 NVDEC/NVENC class probe (not executed)
+        run: make -C libnvrm387 video-probe
+
       - name: Build MaxwellMetal.kext
         run: bash kext/MaxwellMetal/build.sh
 
@@ -124,6 +127,7 @@ jobs:
             agdc/build/MaxwellAGDC.kext
             libnvrm387/build/test_xlate
             libnvrm387/build/libnvrm387.a
+            libnvrm387/build/test_video_classes
             build-report/
           if-no-files-found: warn
           retention-days: 14
