@@ -109,7 +109,7 @@ int main(int argc, char **argv)
         struct { NvU32 gpuId, gpuFlags, devInst, subInst, sli, board, gi; NvS32 numa; } ii = {
             .gpuId = ci[0].gpu_id
         };
-        NvU32 st = api_ctrl(g_client, g_client, 0x205, &ii, sizeof(ii));
+        NvU32 st = api_ctrl(g_client, 0x205, &ii, sizeof(ii));
         if (st) {
             fprintf(stderr, "[video] GPU_GET_ID_INFO_V2 failed: 0x%08x\n", st);
             rc = 1;
