@@ -36,6 +36,8 @@
 #include "nv-ioctl.h"
 #include "nv-unix-nvos-params-wrappers.h"
 #include "class/cl0080.h"
+#include "class/clb6b0.h"
+#include "class/cld0b7.h"
 #include "alloc/alloc_channel.h"
 
 #include "nvrm_r387.h"
@@ -741,6 +743,39 @@ static int is_engine_class(NvU32 cls)
     return 0;
 }
 
+static NvU32 alloc_video_engine(NvHandle c, NvHandle parent, NvHandle h, NvU32 cls, void *params)
+{
+    struct obj *pobj = obj_find(c, parent);
+    if (!pobj || pobj->kind != K_CHANNEL || pobj->cls != CL_CHANNEL_B06F)
+        return NV_ERR_INVALID_ARGUMENT;
+    if (!params) return NV_ERR_INVALID_ARGUMENT;
+
+    /* The RM reads allocation parameters according to the class; provide a padded buffer so
+     * an older r387 build cannot read beyond the 12-byte r615 structure if its ABI differs. */
+    NvU8 buf[0x80];
+    memset(buf, 0, sizeof(buf));
+    if (cls == NVB6B0_VIDEO_DECODER) {
+        NV_NVDEC_ALLOCATION_PARAMETERS p;
+        memcpy(&p, params, sizeof(p));
+        if (p.size != sizeof(p)) return NV_ERR_INVALID_ARGUMENT;
+        if (p.engineInstance != 0) return NV_ERR_NOT_SUPPORTED;
+        memcpy(buf, &p, sizeof(p));
+    } else if (cls == NVD0B7_VIDEO_ENCODER) {
+        NV_NVENC_ALLOCATION_PARAMETERS p;
+        memcpy(&p, params, sizeof(p));
+        if (p.size != sizeof(p)) return NV_ERR_INVALID_ARGUMENT;
+        if (p.engineInstance != 0) return NV_ERR_NOT_SUPPORTED;
+        memcpy(buf, &p, sizeof(p));
+    } else {
+        return NV_ERR_NOT_SUPPORTED;
+    }
+
+    NvU32 st = r387_alloc(c, parent, h, cls, buf);
+    if (st == NV_OK && !obj_add(c, h, parent, cls, K_ENGINE))
+        return NV_ERR_INSUFFICIENT_RESOURCES;
+    return st;
+}
+
 static NvU32 do_alloc(NvHandle c, NvHandle parent, NvHandle *ph, NvU32 cls, void *params)
 {
     NvHandle h = *ph;
@@ -796,6 +831,9 @@ static NvU32 do_alloc(NvHandle c, NvHandle parent, NvHandle *ph, NvU32 cls, void
         return alloc_ctxdma_r615(c, parent, h, params);
     case CL_CHANNEL_B06F:
         return alloc_channel(c, parent, h, cls, params);
+    case NVB6B0_VIDEO_DECODER:
+    case NVD0B7_VIDEO_ENCODER:
+        return alloc_video_engine(c, parent, h, cls, params);
     case CL_TSG:
     case CL_CTXSHARE:
     case CL_EVENT:
