@@ -184,6 +184,20 @@ After the reboot, also over `ssh` if the screen is black:
 ~/maxwell_metal/kext/troca/3_conferir.sh
 ```
 
+To enable the **legacy Metal-composited WindowServer at each boot** (the ordinary framebuffer-flip path, not IOPresentment/zero-copy), install the one-shot boot job after the framebuffer kexts are installed:
+
+```bash
+sudo bash ~/maxwell_metal/kext/troca/install_metal_desktop_boot.sh
+```
+
+It does not change the current desktop. On the next boot it waits up to ten minutes for NVAccel, MaxwellFB, the WindowServer framebuffer client and the required sysctls, then runs the existing `5_metal_windowserver.sh` transition once. It logs to `/var/log/greenmetal-desktop-boot.log`. It does not retry a failed WindowServer restart. Remove it with:
+
+```bash
+sudo bash ~/maxwell_metal/kext/troca/uninstall_metal_desktop_boot.sh
+```
+
+This boot switch is experimental until validated on the target Tahoe/GM206 machine. It intentionally starts with the legacy compositor path; IOPresentment/zero-copy remains a separate manual experiment.
+
 **The way back** works over `ssh` with a black screen, and reapplies the patcher's system patches:
 
 ```bash
