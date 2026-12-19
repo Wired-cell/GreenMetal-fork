@@ -66,7 +66,7 @@ ids "$KC" | grep -q '^local.maxwell.MaxwellMetal$' || die "colecao publicada sem
 rm -rf "$T"
 echo "== 7. instala o arme do plugin Metal no boot"
 if [ -x "$D/install_metal_boot_arm.sh" ]; then
-  "$D/install_metal_boot_arm.sh" || echo "AVISO: o helper de boot nao foi instalado; use pos_boot.sh manualmente."
+  /bin/bash "$D/install_metal_boot_arm.sh" || echo "AVISO: o helper de boot nao foi instalado; use pos_boot.sh manualmente."
 else
   echo "AVISO: install_metal_boot_arm.sh ausente; use pos_boot.sh manualmente."
 fi
