@@ -129,7 +129,13 @@ What the script does:
 - installs the user-space stack in `/Library/GPUBundles`;
 - only then publishes the new collection.
 
-Install the allow list (`sudo ~/maxwell_metal/kext/deploy/allowlist_install.sh`), reboot, and check:
+Install the allow list (`sudo ~/maxwell_metal/kext/deploy/allowlist_install.sh`). The stage-one installer also installs
+a bounded LaunchDaemon that waits for the NVIDIA accelerator and arms `NVMTLDriver` automatically on each boot.
+It only publishes the Metal plugin properties; it does **not** restart WindowServer or switch desktop composition.
+The helper logs to `/var/log/greenmetal-metal-arm.log` and gives up after five minutes if the expected service is
+not available. You can still run the post-boot probe manually:
+
+Reboot, then check:
 
 ```bash
 ~/maxwell_metal/kext/deploy/pos_boot.sh

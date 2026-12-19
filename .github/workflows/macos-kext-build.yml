@@ -73,6 +73,13 @@ jobs:
           bash -n nvk/preparar_mesa.sh
           bash -n tools/greenmetal-check.sh
           bash -n tools/greenmetal-desktop-status.sh
+          bash -n kext/deploy/arm_metal_at_boot.sh
+          bash -n kext/deploy/install_metal_boot_arm.sh
+          bash -n kext/deploy/install_maxwellmetal.sh
+          bash -n kext/deploy/uninstall_maxwellmetal.sh
+          bash -n tools/test-metal-boot-arm.sh
+          sudo bash tools/test-metal-boot-arm.sh
+          plutil -lint kext/deploy/local.maxwell.arm-metal-at-boot.plist
 
       - name: Run resource-manager translation tests
         run: make -C libnvrm387 test
