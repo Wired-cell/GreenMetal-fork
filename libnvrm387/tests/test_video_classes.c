@@ -1,8 +1,9 @@
 /*
- * test_video_classes - read-only GM206 NVDEC/NVENC class-list probe.
+ * test_video_classes - non-destructive GM206 NVDEC/NVENC class-list probe.
  *
- * It queries CARD_INFO and CLASSLIST_V2 through libnvrm387/NVDAUser.
- * It does not allocate video objects, channels, surfaces, or submit commands.
+ * It creates/frees temporary RM client/device objects, then queries CARD_INFO and
+ * CLASSLIST_V2 through libnvrm387/NVDAUser. It does not allocate video engine
+ * objects, channels, surfaces, or submit commands.
  * Engine objects are channel children; a later hardware test must create a
  * valid Maxwell GPFIFO channel before attempting NVDEC/NVENC object allocation.
  *
