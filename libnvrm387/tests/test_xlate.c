@@ -16,6 +16,8 @@
 #include "nv-ioctl.h"
 #include "nv-unix-nvos-params-wrappers.h"
 #include "class/cl0080.h"
+#include "class/clb6b0.h"
+#include "class/cld0b7.h"
 #include "alloc/alloc_channel.h"
 #include "nvrm_r387.h"
 #include "nvrm_xnu.h"
@@ -54,8 +56,12 @@ static int fake(uint32_t esc, void *params, uint32_t size)
         if (k->cmd == 0x800201) {
             NvU32 *q = p;                          /* {numClasses, pad, classList} */
             NvU64 list; memcpy(&list, q + 2, 8);
-            q[0] = 3;
-            if (list) { NvU32 *l = (NvU32 *)(uintptr_t)list; l[0] = 0xB06F; l[1] = 0xB197; l[2] = 0xB1C0; }
+            q[0] = 5;
+            if (list) {
+                NvU32 *l = (NvU32 *)(uintptr_t)list;
+                l[0] = 0xB06F; l[1] = 0xB197; l[2] = 0xB1C0;
+                l[3] = NVB6B0_VIDEO_DECODER; l[4] = NVD0B7_VIDEO_ENCODER;
+            }
         } else if (k->cmd == 0x202) {
             NvU32 *q = p; q[1] = 0x21; q[2] = 0; q[3] = 0;
         } else if (k->cmd == 0x20801201) {
@@ -182,7 +188,9 @@ int main(void)
     memset(&cl, 0, sizeof(cl));
     int before = count(NV387_ESC_RM_CONTROL);
     st = api_ctrl(hc, hDev, 0x800292, &cl, sizeof(cl));
-    CHECK(st == NV_OK && cl.n == 3 && cl.l[0] == 0xB06F && cl.l[2] == 0xB1C0, "st 0x%x n %u", st, cl.n);
+    CHECK(st == NV_OK && cl.n == 5 && cl.l[0] == 0xB06F && cl.l[2] == 0xB1C0 &&
+          cl.l[3] == NVB6B0_VIDEO_DECODER && cl.l[4] == NVD0B7_VIDEO_ENCODER,
+          "st 0x%x n %u NVDEC 0x%x NVENC 0x%x", st, cl.n, cl.l[3], cl.l[4]);
     CHECK(count(NV387_ESC_RM_CONTROL) - before == 2, "duas chamadas r387");
     CHECK(((NVOS54_PARAMETERS_R387 *)last(NV387_ESC_RM_CONTROL)->p)->cmd == 0x800201, "cmd r387");
 
