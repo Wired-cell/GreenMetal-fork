@@ -11,9 +11,10 @@ Antes de tudo: o CLONE do sistema pronto e testado (da boot). Pendrive com a EFI
    Desliga o auto-patch do OCLP, apaga useMetal/useIOP=NO do CoreDisplay, libera o WindowServer na lista do
    plugin (so com o acelerador armado), volta o sistema ao snapshot selado original e publica a AuxKC nova.
 
-3) config.plist do OpenCore: boot-args += "nvaccel=1 nvaccelarm=1"   (voce edita na EFI)
-   nvaccel=1    o acelerador sobe (sem ele: nao sobe, e o WindowServer fica sem Metal)
-   nvaccelarm=1 ele se arma sozinho no boot (sem ele: sudo sysctl -w debug.nvaccelfb=1 e logout)
+3) config.plist do OpenCore: boot-args += "nvaccel=1"   (necessario no stage two)
+   GTX 960 GM206 (10de:1401): o kext auto-arma o Metal apos head 0 publicar; nao precisa de nvaccelarm=1.
+   Outras NVIDIA suportadas: acrescente tambem nvaccelarm=1.
+   Opt-out: nvaccel=0 ou -nvacceloff. Tambem pode desativar/remover MaxwellAccel.kext na Recovery.
 
 4) Reiniciar. Depois:  ~/maxwell_metal/kext/troca/3_conferir.sh   (tambem por ssh, se a tela ficar preta)
 

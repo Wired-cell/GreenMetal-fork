@@ -43,9 +43,8 @@ cd ~/GreenMetal-0.1.0-alpha
 | 2 | `./greenmetal dry-run` | no | Checks that the kexts resolve against this system. |
 | 3 | `sudo ./greenmetal dry-run` | yes | Also builds a trial kernel collection in a temporary folder. Publishes nothing. |
 | 4 | `sudo ./greenmetal install` | yes | Stage one: Metal for apps. Then reboot and run `kext/deploy/pos_boot.sh`. |
-| 5 | `sudo ./greenmetal switch` | yes | Stage two. Add `nvaccel=1 nvaccelarm=1` to boot-args, reboot. |
-| 6 | `sudo ./greenmetal update` | yes | After the first boot on stage two: adds the framebuffer and display kexts. Reboot. |
-| 7 | `sudo ./greenmetal desktop on` | yes | WindowServer on Metal until the next boot. `desktop off` goes back. |
+| 5 | `sudo ./greenmetal switch` | yes | Stage two. Add `nvaccel=1` to OpenCore; GM206 auto-arms at boot. |
+| 6 | `sudo ./greenmetal update` | yes | Installs/updates the framebuffer and display kexts and enables the one-shot Metal WindowServer transition for the next boot. |
 
 Ways back: `sudo ./greenmetal uninstall` (stage one), `sudo ./greenmetal revert` (stage two, works over `ssh`).
 `./greenmetal status` shows where the machine is at any time.
@@ -169,14 +168,7 @@ Not safe: it asks you to type `TROCAR`, then disables OpenCore Legacy Patcher's 
 overrides, installs the allow list for this setup, blesses the last sealed snapshot (which removes every system patch)
 and publishes the new collection.
 
-Before you reboot, add to boot-args in your OpenCore `config.plist`:
-
-```
-nvaccel=1 nvaccelarm=1
-```
-
-`nvaccel=1` lets the accelerator start. `nvaccelarm=1` arms it at boot. Without the second one you arm it by hand with
-`sudo sysctl -w debug.nvaccelfb=1`.
+Add `nvaccel=1` to OpenCore boot-args for stage two. This suppresses the stage-one sandbox bridge so NVAccel is the only accelerator. On the tested GTX 960 GM206 (PCI `10de:1401`), the kext auto-arms Metal after head 0 publishes, so `nvaccelarm=1` is not required. Other supported NVIDIA GPUs may still need `nvaccelarm=1`. Opt out with `nvaccel=0` or `-nvacceloff`. The boot compositor job is installed by the stage-two update script and runs the legacy Metal WindowServer transition once on the following boot.
 
 After the reboot, also over `ssh` if the screen is black:
 
@@ -184,19 +176,9 @@ After the reboot, also over `ssh` if the screen is black:
 ~/maxwell_metal/kext/troca/3_conferir.sh
 ```
 
-To enable the **legacy Metal-composited WindowServer at each boot** (the ordinary framebuffer-flip path, not IOPresentment/zero-copy), install the one-shot boot job after the framebuffer kexts are installed:
+The stage-two update command (`sudo ~/maxwell_metal/kext/troca/atualizar_accel.sh`) now installs and enables the **legacy Metal-composited WindowServer boot job** automatically after updating MaxwellAccel/MaxwellFB/MaxwellAGDC and the Metal plugin. On the next boot it waits up to ten minutes for NVAccel, MaxwellFB, the WindowServer framebuffer client and the required sysctls, then runs `5_metal_windowserver.sh` once. It logs to `/var/log/greenmetal-desktop-boot.log` and does not retry a failed WindowServer restart. Remove the job with `sudo bash ~/maxwell_metal/kext/troca/uninstall_metal_desktop_boot.sh`.
 
-```bash
-sudo bash ~/maxwell_metal/kext/troca/install_metal_desktop_boot.sh
-```
-
-It does not change the current desktop. On the next boot it waits up to ten minutes for NVAccel, MaxwellFB, the WindowServer framebuffer client and the required sysctls, then runs the existing `5_metal_windowserver.sh` transition once. It logs to `/var/log/greenmetal-desktop-boot.log`. It does not retry a failed WindowServer restart. Remove it with:
-
-```bash
-sudo bash ~/maxwell_metal/kext/troca/uninstall_metal_desktop_boot.sh
-```
-
-This boot switch is experimental until validated on the target Tahoe/GM206 machine. It intentionally starts with the legacy compositor path; IOPresentment/zero-copy remains a separate manual experiment.
+This default boot transition is implemented for the tested GM206 but has not yet been validated on the user's Tahoe installation. It intentionally starts with the legacy compositor path; IOPresentment/zero-copy remains a separate manual experiment.
 
 **The way back** works over `ssh` with a black screen, and reapplies the patcher's system patches:
 

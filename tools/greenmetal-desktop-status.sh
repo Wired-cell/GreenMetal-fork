@@ -35,7 +35,7 @@ else
 fi
 
 echo "== Activation sysctls"
-for n in debug.nvaccelfb debug.nvaccel_iop debug.nvaccel_surfshare debug.nvaccel_iop_flip debug.nvrmfb_agdc debug.nvrmfb_agdc_k5; do
+for n in debug.nvaccelfb debug.nvaccel_scanout debug.nvaccel_iop debug.nvaccel_surfshare debug.nvaccel_iop_flip debug.nvrmfb_agdc debug.nvrmfb_agdc_k5; do
   v=$(sysctl_value "$n")
   [ "$v" = unavailable ] && info "$n unavailable" || info "$n = $v"
 done
@@ -60,7 +60,16 @@ else
   info "$ALLOW not present"
 fi
 
-echo "== Related launchd job"
+echo "== Related launchd jobs"
+if [ -f /Library/LaunchDaemons/local.maxwell.metal-desktop-at-boot.plist ]; then
+  ok "default-on Metal WindowServer boot job installed"
+  launchctl print system/local.maxwell.metal-desktop-at-boot >/dev/null 2>&1 && info "Metal desktop boot job is loaded" || info "Metal desktop boot job is enabled for next boot or not currently loaded"
+else
+  info "Metal WindowServer boot job not installed"
+fi
+if [ -f /Library/LaunchDaemons/local.maxwell.arm-metal-at-boot.plist ]; then
+  ok "stage-one Metal plugin boot arm job installed"
+fi
 if [ -f /Library/LaunchDaemons/local.maxwell.mxfb-ws.plist ]; then
   ok "MaxwellFB late-publication helper installed"
   launchctl print system/local.maxwell.mxfb-ws >/dev/null 2>&1 && info "local.maxwell.mxfb-ws is loaded" || info "local.maxwell.mxfb-ws is not loaded"

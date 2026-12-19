@@ -36,4 +36,11 @@ if [ -f "$G/libvulkan_nouveau.dylib" ] && [ -d "$GB/nvmtl" ] && ! cmp -s "$G/lib
   mv "$GB/nvmtl" "$D/backup/nvmtl.antes" && mv "$GB/.nvmtl.new" "$GB/nvmtl" || { echo "PARADA: publicar o NVK"; exit 1; }
   codesign -v "$GB/nvmtl/libvulkan_nouveau.dylib" && echo "   ok (anterior em $D/backup/nvmtl.antes)"
 fi
-exec "$D/../deploy/install_maxwellmetal.sh"
+/bin/bash "$D/../deploy/install_maxwellmetal.sh" || exit $?
+# Stage two is the native desktop path: enable the one-shot WindowServer Metal transition
+# automatically for the next boot after MaxwellAccel/FB/AGDC and NVMTLDriver are installed.
+/bin/bash "$D/install_metal_desktop_boot.sh" || {
+  echo "PARADA: nao consegui instalar o arme do WindowServer Metal no boot"
+  exit 1
+}
+echo "PRONTO: Metal para apps e a transicao do WindowServer ficam habilitados no proximo boot."

@@ -250,7 +250,8 @@ You need: a system clone that boots, a backup EFI, and ssh from another computer
   cat <<EOF
 
 Stage two is in place. BEFORE you reboot, add to boot-args in your OpenCore config.plist:
-    nvaccel=1 nvaccelarm=1
+    nvaccel=1
+The tested GM206 auto-arms after head 0 publishes; nvaccelarm=1 is not needed for the GTX 960.
 After the reboot (over ssh if the screen is black):
     $TROCA/3_conferir.sh
     sudo $ROOT/greenmetal update        (adds the framebuffer and the display kext; then reboot once more)

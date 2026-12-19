@@ -6,9 +6,9 @@
 #   - volta o volume do sistema para o snapshot selado original (bless --last-sealed-snapshot: tira TODOS os patches
 #     do OCLP no sistema; /Library e os dados ficam);
 #   - publica a AuxKC preparada (web driver sem GeForceWeb + MaxwellMetal + MaxwellAccel).
-# Boot-args (config.plist do OpenCore, voce edita): acrescentar  nvaccel=1 nvaccelarm=1
-#   sem nvaccel=1 o acelerador nao sobe; sem nvaccelarm=1 ele sobe mas o WindowServer so ganha Metal com
-#   sudo sysctl -w debug.nvaccelfb=1 + logout.
+# Stage two needs nvaccel=1 in OpenCore boot-args (this also suppresses the stage-one RM bridge).
+# On GM206 10de:1401 the kext auto-arms Metal after head 0 publishes; nvaccelarm=1 is no longer needed.
+# Opt out with nvaccel=0 or -nvacceloff (or disable/remove the kext from Recovery).
 # Volta: sudo ./9_voltar.sh (funciona por ssh com a tela preta), ou o clone.
 set -u
 D=$(cd "$(dirname "$0")" && pwd)
@@ -53,6 +53,8 @@ cp "$NEW" "$KC.new" && chown root:wheel "$KC.new" && chmod 744 "$KC.new" && mv -
 kmutil inspect -a x86_64 -A "$KC" 2>/dev/null | grep -q local.maxwell.MaxwellAccel || die "AuxKC publicada sem o MaxwellAccel?!"
 
 echo
-echo "PRONTO. Antes de reiniciar, no config.plist do OpenCore acrescente aos boot-args:  nvaccel=1 nvaccelarm=1"
+echo "PRONTO. No config.plist do OpenCore acrescente nvaccel=1 aos boot-args."
+echo "GM206 10de:1401 auto-arma o Metal apos publicar head 0; nvaccelarm=1 nao e necessario."
+echo "Opt-out: nvaccel=0 ou -nvacceloff."
 echo "Depois do boot (ou por ssh se a tela ficar preta):  $D/3_conferir.sh"
 echo "Volta:  sudo $D/9_voltar.sh   (ou o clone)"

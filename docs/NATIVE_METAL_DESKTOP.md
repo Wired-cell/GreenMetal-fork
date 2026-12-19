@@ -1,6 +1,6 @@
 # Native Metal desktop: WindowServer boot path
 
-Status: engineering plan, based on the current source tree and the reference-machine notes. No boot-time behavior is changed by this document.
+Status: boot implementation in progress. With `nvaccel=1` configured in OpenCore, the GM206 auto-arm policy and one-shot legacy WindowServer transition are implemented in the current development branch. CI validates builds and orchestration; a physical Tahoe/GM206 boot is still required.
 
 ## Goal
 
@@ -24,8 +24,8 @@ These results are reference-machine results, not yet results on every GreenMetal
 
 The code currently separates several stages:
 
-1. `nvaccel=1` allows the Maxwell accelerator path to start.
-2. `nvaccelarm=1` schedules the accelerator's framebuffer registration after head 0 is published. The delayed call avoids doing the arm operation inside the IOKit publication callback. This is the framebuffer/scanout arm, **not** the separate Metal-plugin arm.
+1. Stage two requires `nvaccel=1` in OpenCore boot-args. This also tells `MaxwellMetal.kext` not to publish the stage-one sandbox bridge; without it, the stock-accelerator bridge and custom NVAccel could coexist.
+2. For GM206, head 0 publication schedules framebuffer registration and explicitly restores the Metal plugin property. The delayed callback now calls `armNow()` even when the NVIDIA display family already counts all heads (the old count-growth path otherwise left Metal hidden). Thus GM206 needs only `nvaccel=1`; `nvaccelarm=1` is not required. Other explicitly enabled NVIDIA GPUs can still use `nvaccelarm=1`.
 3. `MaxwellFBNub` waits asynchronously for the MaxwellMetal backend's home scanout surface and the monitor EDID before publishing the MaxwellFB service. This avoids holding up GFX0/RM startup.
 4. `local.maxwell.mxfb-ws` waits for MaxwellFB and restarts WindowServer once if WindowServer has not opened that framebuffer.
 5. The full desktop transition in `kext/troca/10_metal_total.sh` additionally:
@@ -39,19 +39,11 @@ The code currently separates several stages:
 
 The existing `local.maxwell.mxfb-ws` daemon is therefore not a complete Metal-desktop activator. It only makes sure WindowServer notices the late-published framebuffer. The full Metal/IOPresentment transition still has additional state and rollback logic in `10_metal_total.sh`.
 
-There are three distinct boot-time states, which must not be conflated:
+The old three-flag description was misleading for the stage-two GM206 path. The tested GTX 960 still requires `nvaccel=1` in OpenCore so MaxwellMetal suppresses its stage-one bridge and NVAccel becomes the sole accelerator. Once started, GM206 auto-arms when head 0 appears: the kext registers the framebuffer and restores the Metal plugin property. The plugin's allow-list uses the accelerator-armed sysctl to permit WindowServer, Dock, Finder, loginwindow and other UI processes. This is what makes the native Metal device available to the desktop components rather than only to test apps.
 
-- `nvaccel=1`: starts the MaxwellAccel path.
-- `nvaccelarm=1`: arms/registers the accelerator framebuffer path after head 0 is ready.
-- `debug.maxwell_metal=1`: a separate `MaxwellMetal.kext` sysctl that writes `MetalPluginName=NVMTLDriver` and `MetalPluginClassName=NVMTLDevice` onto `nvAccelerator`. The current kext initializes this to **off** on every boot. `kext/deploy/pos_boot.sh` currently enables it manually after login. Therefore the current `nvaccelarm=1` boot argument does **not** by itself guarantee that the Metal plugin is available from boot.
+Stage one (without MaxwellAccel) still has the separate `debug.maxwell_metal=1` control on the stock `nvAccelerator`; the bounded LaunchDaemon from PR #6 arms that path. Stage two uses the custom `NVAccel` personality's `MetalPluginName` and the new GM206 auto-arm path instead.
 
-The boot-time plugin arm is now implemented on the `boot/metal-plugin-arm` branch: stage one installs a bounded LaunchDaemon which waits for the NVIDIA Web Driver's `nvAccelerator`, then invokes the existing `debug.maxwell_metal=1` sysctl and verifies both plugin properties. On stage two, it accepts the `NVAccel` service when its IOKit personality already publishes those properties. It times out after five minutes, logs to `/var/log/greenmetal-metal-arm.log`, and never restarts WindowServer or changes CoreDisplay settings. This is code/CI validation only until exercised on a Tahoe GM206 system.
-
-The word `arm` in `nvaccelarm=1` is a verb (arm the framebuffer registration after head 0 is published), not a reference to the ARM CPU architecture or Apple Silicon. It remains separate from `debug.maxwell_metal=1`.
-
-The desktop boot switch is now implemented separately on the `boot/windowserver-metal` branch as an optional LaunchDaemon. After stage two, `install_metal_desktop_boot.sh` enables it for the next boot. It waits for NVAccel's plugin properties, MaxwellFB, an opened framebuffer user client, the relevant sysctls and WindowServer; then it invokes the existing `5_metal_windowserver.sh` once. It deliberately selects the legacy compositor path (`debug.nvaccel_iop=0`), not IOPresentment/zero-copy. It has a ten-minute readiness timeout and does not loop/retry a failed WindowServer restart. This code has CI-level shell/plist tests but still needs a real Tahoe/GM206 boot test.
-
-The existing `10_metal_total.sh` remains the separate manual IOPresentment path with its own counters and watchdog. The plugin-arm and compositor-switch daemons are separate so that making Metal available to apps does not itself force a WindowServer restart.
+The one-shot desktop LaunchDaemon waits for NVAccel, MaxwellFB and WindowServer's framebuffer client, then invokes the existing `5_metal_windowserver.sh` legacy compositor transition. The stage-two update script now installs and enables this daemon automatically for the next boot. It keeps IOPresentment/zero-copy disabled; `10_metal_total.sh` remains a separate manual experiment. This code has CI-level tests but still needs a physical Tahoe/GM206 boot test.
 
 ## Priority order
 
@@ -65,20 +57,13 @@ Why: a correct compositor with a safe presentation path is more valuable than a 
 
 Only after the ordinary Metal compositor is repeatable should the full IOPresentment path be enabled. The existing `SURFSHARE=3 FLIP=1` path is an optimization experiment with additional failure modes (channel-base flips, wide-row surface handling and page-off fallback). Keep its current explicit opt-in and watchdog behavior until repeated target-machine validation.
 
-### 3. Automate only the already-proven transition
+### 3. Default-on boot activation for the tested GM206
 
-Do not move the body of `10_metal_total.sh` into an unconditional boot daemon yet. First split it into idempotent phases with explicit preconditions and status reporting:
+With `nvaccel=1` in OpenCore, the exact tested GTX 960 GM206 (PCI `10de:1401`) starts on every boot and auto-arms when head 0 publishes; no separate `nvaccelarm=1` is needed. The explicit boot argument is intentional: without it, MaxwellMetal publishes its stage-one sandbox bridge, which must not coexist with the stage-two NVAccel provider. Other NVIDIA GPUs retain the same explicit start opt-in and may need `nvaccelarm=1`.
 
-- backend ready;
-- head 0 published;
-- MaxwellFB registered and opened by WindowServer;
-- AGDC K5 path ready;
-- Metal plugin visible to WindowServer;
-- WindowServer restarted exactly once for the transition;
-- compositor and frame counters healthy;
-- recovery guard armed.
+The stage-two update script installs the one-shot desktop LaunchDaemon automatically. It waits for NVAccel, MaxwellFB and WindowServer's framebuffer client, then runs the legacy compositor switch once. It does not enable IOPresentment/zero-copy. The switch has a bounded WindowServer restart and refuses to proceed unless the plugin and accelerator sysctls are present.
 
-A future launchd job should wait for those conditions, have a bounded timeout, record each phase, and leave the CPU path untouched if any prerequisite is missing. It must never repeatedly kickstart a failing WindowServer.
+This is automatic on every boot once `nvaccel=1` is present in the EFI; it is not a claim of target-machine validation. The next gate is a physical Tahoe boot on GM206 and verification of the visible desktop effects and long-running stability.
 
 ### 4. Validate desktop features, not just counters
 
@@ -99,27 +84,22 @@ The user's machine has already run the GTX 960 with OpenCore Legacy Patcher grap
 
 It does not by itself validate GreenMetal's Tahoe-specific RM, IOAccelerator, IOSurface or WindowServer integration. Those remain the tests for this project.
 
-## Safety boundary
+## Opt-out and validation boundary
 
-No automatic desktop switch should be enabled by default until it has been exercised repeatedly on the target machine with:
-- a tested EFI rollback;
-- a bootable recovery route;
-- SSH access from a second device;
-- a known-good CPU-composited fallback;
-- logs that survive a WindowServer restart or kernel panic.
+The GM206 boot configuration is opt-out: `nvaccel=0` or `-nvacceloff` disables both MaxwellAccel and the MaxwellMetal backend. The kext can also be disabled/removed from Recovery. Other NVIDIA devices remain opt-in. The desktop job is single-shot and uses the legacy compositor path, while IOPresentment remains manual.
 
-Until then, use the existing manual transition script and its rollback logic. Do not run experimental display-path changes on a machine without a recovery path.
+The code is built and orchestration-tested in CI, but no physical Tahoe/GM206 boot has been performed on the user's machine. The first hardware acceptance run must verify that WindowServer stays alive, the screen updates, blur/transparency/animations render, Metal-only apps launch, and no recurring GPU or WindowServer faults occur.
 
 ## Next implementation task
 
-Audit the activation state transitions in `NVAccel`, `MaxwellFB`, `MaxwellAGDC` and `10_metal_total.sh`. Identify which conditions can be queried without side effects, then add a read-only desktop-state diagnostic. After that, factor the existing transition into idempotent stages and add tests for the shell orchestration. Only then consider a launchd auto-activation service.
+Run the first physical Tahoe/GM206 boot with the default policy. Verify the kext start log, `debug.nvaccelfb`, NVMTLDriver visibility, WindowServer's framebuffer client, and actual WindowServer Metal initialization. Then exercise blur, transparency, Dock/Finder animations, Mission Control and a Metal-only application. Keep IOPresentment/zero-copy disabled until this ordinary compositor path is repeatable.
 
 
-## Boot-time Metal requirement (not yet implemented)
+## Boot-time Metal: current implementation
 
-The required end state is two independent guarantees:
+There are two distinct layers:
 
-1. **Metal device availability from boot:** the plugin properties must be published only after `nvAccelerator` exists. The present `debug.maxwell_metal` control is runtime-only and resets to off on each boot; the post-boot helper currently performs the arm manually.
-2. **WindowServer Metal composition from boot:** the compositor transition must happen only after the plugin, accelerator, MaxwellFB and AGDC are all ready. It needs a health check and an automatic CPU-compositor rollback.
+1. **Metal device availability:** stage one uses the stock NVIDIA `nvAccelerator` and the `debug.maxwell_metal` sysctl helper. Stage two uses the custom `NVAccel` personality and the GM206 auto-arm path in `accel/src/nvrm-accel.cpp`.
+2. **WindowServer composition:** after stage two installs MaxwellAccel, MaxwellFB and MaxwellAGDC, `atualizar_accel.sh` enables a one-shot LaunchDaemon. It waits for the framebuffer to be opened by WindowServer and then switches to the legacy Metal compositor once.
 
-Do not claim `nvaccelarm=1` satisfies either guarantee. It handles the accelerator framebuffer arm, not the Metal plugin property or the WindowServer compositor. A future boot agent must be bounded, idempotent, log its state, and have a single-shot restart policy. Until that exists and is tested, keep boot on the CPU-composited recovery desktop and use the manual scripts.
+The `nvaccelarm=1` argument is still a framebuffer-arm request, not an ARM-CPU selector. GM206 no longer needs it because the tested `10de:1401` path auto-arms after head 0 publishes once `nvaccel=1` has enabled stage two. Other NVIDIA GPUs remain opt-in. The boot transition is bounded and single-shot; it does not enable IOPresentment or promise that Tahoe hardware validation has already passed.
