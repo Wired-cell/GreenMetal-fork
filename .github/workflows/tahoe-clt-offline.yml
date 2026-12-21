@@ -1,0 +1,118 @@
+name: Tahoe x86_64 Command Line Tools offline package
+
+on:
+  push:
+    branches:
+      - ci/tahoe-x86_64-clt-offline-package
+    paths:
+      - .github/workflows/tahoe-clt-offline.yml
+  pull_request:
+    branches:
+      - fix/ci-arm64-cross-build
+    paths:
+      - .github/workflows/tahoe-clt-offline.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch-clt:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - name: Identify runner
+        run: |
+          sw_vers
+          uname -m
+
+      - name: Discover and download the newest Apple CLT package
+        shell: bash
+        run: |
+          set -euo pipefail
+          trigger=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress
+          cleanup() { rm -f "$trigger"; }
+          trap cleanup EXIT
+          touch "$trigger"
+
+          softwareupdate --list --verbose 2>&1 | tee /tmp/softwareupdate-list.txt || true
+
+          # Select the highest advertised Command Line Tools Xcode version.
+          label="$(python3 - <<'PY'
+          from pathlib import Path
+          found = []
+          for line in Path("/tmp/softwareupdate-list.txt").read_text(errors="replace").splitlines():
+              line = line.strip()
+              if "Label:" not in line:
+                  continue
+              label = line.split("Label:", 1)[1].strip()
+              prefix = "Command Line Tools for Xcode "
+              if label.startswith(prefix):
+                  version_text = label[len(prefix):].split("-", 1)[0]
+                  try:
+                      version = tuple(int(x) for x in version_text.split("."))
+                  except ValueError:
+                      continue
+                  found.append((version, label))
+          if not found:
+              raise SystemExit("No Command Line Tools label advertised by softwareupdate")
+          print(max(found, key=lambda x: x[0])[1])
+          PY
+          )"
+
+          echo "Selected newest Apple update: $label"
+          sudo softwareupdate --download "$label" --verbose
+
+          mkdir -p dist/packages
+          # Do not use process substitution here: the prior version had an
+          # escaping error that prevented this loop from parsing in Bash.
+          sudo find /Library/Updates -type f -name '*.pkg' -print0 > /tmp/clt-pkg-paths.bin
+          count=0
+          while IFS= read -r -d '' src; do
+            rel="${src#/Library/Updates/}"
+            mkdir -p "dist/packages/$(dirname "$rel")"
+            sudo cp "$src" "dist/packages/$rel"
+            count=$((count + 1))
+          done < /tmp/clt-pkg-paths.bin
+
+          if [[ "$count" -eq 0 ]]; then
+            echo "::error::softwareupdate completed but no .pkg files were found in /Library/Updates."
+            exit 21
+          fi
+
+          {
+            echo "Selected label: $label"
+            sw_vers
+            uname -m
+            echo "Copied package files: $count"
+            echo "Original cache paths:"
+            tr '\0' '\n' < /tmp/clt-pkg-paths.bin
+          } > dist/SOURCE-INFO.txt
+
+          echo "Collected Apple package files:"
+          find dist -type f -print
+
+      - name: Verify Apple package signatures and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          packages=(dist/packages/**/*.pkg dist/packages/*.pkg)
+          if [[ "${#packages[@]}" -eq 0 ]]; then
+            echo "::error::No package files staged."
+            exit 22
+          fi
+          : > dist/SHA256SUMS.txt
+          for pkg in "${packages[@]}"; do
+            echo "Checking $pkg"
+            pkgutil --check-signature "$pkg"
+            shasum -a 256 "$pkg" >> dist/SHA256SUMS.txt
+          done
+
+      - name: Upload original Apple Command Line Tools packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Apple-Command-Line-Tools-Tahoe-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
