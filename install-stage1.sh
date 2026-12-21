@@ -14,7 +14,7 @@ for f in install_maxwellmetal.sh allowlist_install.sh uninstall_maxwellmetal.sh 
   [ -f "$DEPLOY/$f" ] || die "Stage 1 deployment file missing: $f"
 done
 [ -f "$DEPLOY/local.maxwell.arm-metal-at-boot.plist" ] || die "Boot helper LaunchDaemon plist missing."
-[ -x "$DEPLOY/mtlprobe" ] || die "Metal compute probe missing or not executable."
+[ -f "$DEPLOY/mtlprobe" ] || die "Metal compute probe missing."\nchmod 755 "$DEPLOY/mtlprobe"\n[ -x "$DEPLOY/mtlprobe" ] || die "Metal compute probe could not be made executable."
 /usr/bin/lipo "$DEPLOY/mtlprobe" -verify_arch x86_64 >/dev/null 2>&1 || die "Metal compute probe is not x86_64."
 /usr/bin/codesign --verify --strict "$DEPLOY/mtlprobe" >/dev/null 2>&1 || die "Metal compute probe signature invalid."
 [ -f "$BUNDLES/install_gpubundles.sh" ] || die "GPU bundle installer missing."
