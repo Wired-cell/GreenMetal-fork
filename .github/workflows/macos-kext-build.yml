@@ -46,8 +46,8 @@ concurrency:
 jobs:
   build-kexts:
     name: Build and test x86_64 Tahoe components
-    runs-on: macos-26
-    timeout-minutes: 360
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -67,8 +67,8 @@ jobs:
           xcrun --sdk macosx --show-sdk-version
           xcrun --find clang
           echo "Runner architecture: $(uname -m)"
-          test "$(uname -m)" = "arm64"
-          echo "Build host: arm64; all shipped GreenMetal binaries are explicitly targeted at x86_64."
+          test "$(uname -m)" = "x86_64"
+          echo "Build host: native x86_64 Tahoe; all shipped GreenMetal binaries are x86_64."
 
       - name: Validate shell scripts
         run: |
@@ -116,23 +116,15 @@ jobs:
       - name: Build MaxwellAGDC.kext
         run: bash agdc/build.sh
 
-      - name: Install user-space build dependencies
-        run: |
-          export HOMEBREW_NO_AUTO_UPDATE=1
-          export HOMEBREW_NO_INSTALL_CLEANUP=1
-          # Intel Tahoe has no current Homebrew bottle coverage; ARM64 Tahoe does.
-          # Force bottles so a missing binary package fails quickly instead of
-          # silently spending hours compiling LLVM/CMake/Python from source.
-          brew install --force-bottle meson ninja cmake llvm libclc spirv-llvm-translator glslang pkgconf python@3.12
-          PY312="$(brew --prefix python@3.12)/bin/python3.12"
-          "$PY312" -m venv "$RUNNER_TEMP/mesa-python"
-          "$RUNNER_TEMP/mesa-python/bin/python" -m pip install --upgrade pip packaging mako
-          echo "$RUNNER_TEMP/mesa-python/bin" >> "$GITHUB_PATH"
-          rustup target add x86_64-apple-darwin
+      - name: Cache pinned upstream Stage 1 runtime
+        uses: actions/cache@v4
+        with:
+          path: .cache/greenmetal/GreenMetal-0.1.0-alpha.tar.gz
+          key: greenmetal-runtime-v0.1.0-alpha-3396fd6747ae3c64dfc58fb8421feaf512f089f9eb06651e3ff32d6182af16e6
 
-      - name: Build complete Stage 1 user-space runtime
+      - name: Stage checksum-verified upstream runtime
         run: |
-          bash tools/build-stage1-runtime.sh "$PWD/build/stage1"
+          bash tools/fetch-stage1-runtime.sh "$PWD/build/stage1"
 
       - name: Assemble Stage 1 installer package
         run: |
