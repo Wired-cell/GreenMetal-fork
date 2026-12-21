@@ -24,7 +24,16 @@ mkdir -p "$REF" "$OUT"
 rustup target add x86_64-apple-darwin
 
 echo "== 1. Prepare pinned Mesa/NVK and NullMoth source"
-bash "$ROOT/nvk/preparar_mesa.sh" "$MESA"
+# CI prepares this tree in the preceding header-validation step. Reuse it only
+# when it is a complete patched tree; otherwise prepare it once here.
+if [ -f "$MESA/meson.build" ] &&
+   [ -f "$MESA/src/nouveau/vulkan/nvkmd/nvrm/nvrm387.c" ] &&
+   [ -f "$MESA/src/nouveau/vulkan/nvkmd/nvrm/nvrm387.h" ]; then
+  echo "Reusing already prepared Mesa tree: $MESA"
+else
+  [ ! -e "$MESA" ] || die "Mesa path exists but is not a complete prepared tree: $MESA"
+  bash "$ROOT/nvk/preparar_mesa.sh" "$MESA"
+fi
 [ -d "$NULLMOTH/translator/wrapper" ] || die "NullMoth v2.7.2 translator source missing"
 [ -f "$NULLMOTH/translator/LICENSE" ] && [ -f "$NULLMOTH/translator/COPYING" ] || die "translator LGPL/GPL notices missing"
 
