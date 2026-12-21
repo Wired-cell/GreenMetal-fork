@@ -129,12 +129,24 @@ jobs:
         run: |
           bash tools/fetch-stage1-runtime.sh "$PWD/build/stage1"
 
+      - name: Build real Metal compute probe
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcrun clang -arch x86_64 -mmacosx-version-min=26.0 -fobjc-arc \
+            -framework Foundation -framework Metal \
+            kext/deploy/mtlprobe.m -o build/mtlprobe
+          codesign -f -s - build/mtlprobe
+          codesign --verify --strict build/mtlprobe
+          lipo build/mtlprobe -verify_arch x86_64
+
       - name: Assemble Stage 1 installer package
         run: |
           set -euo pipefail
           PKG="$PWD/build/stage1-package"
           mkdir -p "$PKG/kext/deploy" "$PKG/kext/gpubundles"
           cp -R kext/MaxwellMetal/build/MaxwellMetal.kext "$PKG/kext/deploy/MaxwellMetal.kext"
+          cp build/mtlprobe "$PKG/kext/deploy/mtlprobe"
           for f in install_maxwellmetal.sh uninstall_maxwellmetal.sh allowlist_install.sh pos_boot.sh arm_metal_at_boot.sh install_metal_boot_arm.sh local.maxwell.arm-metal-at-boot.plist nvmtl-allow.txt RECUPERACAO.txt; do
             cp "kext/deploy/$f" "$PKG/kext/deploy/$f"
           done
@@ -162,6 +174,9 @@ jobs:
             lipo "$bundle/Contents/MacOS/$executable" -verify_arch x86_64
             echo "validated: $bundle ($executable)"
           done
+          test -f build/mtlprobe
+          lipo build/mtlprobe -verify_arch x86_64
+          codesign --verify --strict build/mtlprobe
           test -f build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver
           lipo build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver -verify_arch x86_64
           for binary in \
