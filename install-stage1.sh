@@ -10,10 +10,13 @@ die(){ echo "STOP: $*" >&2; exit 1; }
 major="$(/usr/bin/sw_vers -productVersion | /usr/bin/cut -d. -f1)"
 [ "$major" = "26" ] || die "Expected macOS 26 Tahoe; found $(/usr/bin/sw_vers -productVersion)."
 [ -d "$DEPLOY/MaxwellMetal.kext" ] || die "MaxwellMetal.kext missing from package."
-for f in install_maxwellmetal.sh allowlist_install.sh uninstall_maxwellmetal.sh pos_boot.sh arm_metal_at_boot.sh install_metal_boot_arm.sh nvmtl-allow.txt; do
+for f in install_maxwellmetal.sh allowlist_install.sh uninstall_maxwellmetal.sh pos_boot.sh arm_metal_at_boot.sh install_metal_boot_arm.sh nvmtl-allow.txt mtlprobe; do
   [ -f "$DEPLOY/$f" ] || die "Stage 1 deployment file missing: $f"
 done
 [ -f "$DEPLOY/local.maxwell.arm-metal-at-boot.plist" ] || die "Boot helper LaunchDaemon plist missing."
+[ -f "$DEPLOY/mtlprobe" ] || die "Metal compute probe missing."\nchmod 755 "$DEPLOY/mtlprobe"\n[ -x "$DEPLOY/mtlprobe" ] || die "Metal compute probe could not be made executable."
+/usr/bin/lipo "$DEPLOY/mtlprobe" -verify_arch x86_64 >/dev/null 2>&1 || die "Metal compute probe is not x86_64."
+/usr/bin/codesign --verify --strict "$DEPLOY/mtlprobe" >/dev/null 2>&1 || die "Metal compute probe signature invalid."
 [ -f "$BUNDLES/install_gpubundles.sh" ] || die "GPU bundle installer missing."
 for f in \
   "$BUNDLES/NVMTLDriver.bundle/Contents/Info.plist" \
@@ -37,8 +40,19 @@ done
 # the complete payload has passed validation.
 chmod 755 "$DEPLOY"/*.sh "$BUNDLES/install_gpubundles.sh"
 echo "Preflight passed. Installing Stage 1 only; the NVIDIA display path is left in place."
-bash "$DEPLOY/install_maxwellmetal.sh"
-bash "$DEPLOY/allowlist_install.sh"
+if ! bash "$DEPLOY/install_maxwellmetal.sh"; then
+  echo "STOP: Stage 1 kext/runtime install failed." >&2
+  if [ -f /Library/KernelCollections/AuxiliaryKernelExtensions.kc.maxwell-backup ]; then
+    echo "Attempting automatic rollback..." >&2
+    bash "$ROOT/uninstall-stage1.sh" || echo "WARNING: automatic rollback incomplete; use RECUPERACAO.txt." >&2
+  fi
+  exit 1
+fi
+if ! bash "$DEPLOY/allowlist_install.sh"; then
+  echo "STOP: allow-list installation failed; rolling Stage 1 back." >&2
+  bash "$ROOT/uninstall-stage1.sh" || echo "WARNING: automatic rollback incomplete; use RECUPERACAO.txt." >&2
+  exit 1
+fi
 echo
 echo "Stage 1 installation completed. Reboot, then run:"
 echo "  bash $DEPLOY/pos_boot.sh"

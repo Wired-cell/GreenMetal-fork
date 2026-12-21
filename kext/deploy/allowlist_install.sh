@@ -1,9 +1,12 @@
 #!/bin/bash
-# Instala a lista de apps do Metal da GTX 960. Rodar com sudo. Desfazer: sudo rm /Library/GPUBundles/nvmtl-allow.txt
-set -u
-D=$(cd "$(dirname "$0")" && pwd)
-[ "$(id -u)" -eq 0 ] || { echo "precisa de root (sudo)"; exit 2; }
-install -o root -g wheel -m 644 "$D/nvmtl-allow.txt" /Library/GPUBundles/nvmtl-allow.txt || exit 1
-ls -la /Library/GPUBundles/
-grep -v -E '^\s*(#|$)' /Library/GPUBundles/nvmtl-allow.txt | sed 's/^/   /'
-echo "ok. Metal armado agora? $(sysctl -n debug.maxwell_metal 2>/dev/null)"
+# Install the Stage 1 allow-list, preserving any pre-existing user configuration.
+set -euo pipefail
+D="$(cd "$(dirname "$0")" && pwd)"
+GB=/Library/GPUBundles
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 2; }
+install -d -o root -g wheel -m 755 "$GB"
+if [ -f "$GB/nvmtl-allow.txt" ] && [ ! -f "$GB/nvmtl-allow.txt.pre-greenmetal" ]; then
+  cp -p "$GB/nvmtl-allow.txt" "$GB/nvmtl-allow.txt.pre-greenmetal"
+fi
+install -o root -g wheel -m 644 "$D/nvmtl-allow.txt" "$GB/nvmtl-allow.txt"
+echo "Stage 1 allow-list installed; any previous file is backed up."
