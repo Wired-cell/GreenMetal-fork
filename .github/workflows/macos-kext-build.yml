@@ -10,6 +10,7 @@ on:
       - "agdc/**"
       - "metal/**"
       - "tools/build-stage1-runtime.sh"
+      - "tools/fetch-stage1-runtime.sh"
       - "tools/air_runtime.exports"
       - "nvk/**"
       - "libnvrm387/**"
@@ -78,6 +79,7 @@ jobs:
           bash -n agdc/build.sh
           bash -n metal/build_plugin.sh
           bash -n tools/build-stage1-runtime.sh
+          bash -n tools/fetch-stage1-runtime.sh
           bash -n nvk/preparar_mesa.sh
           bash -n tools/greenmetal-check.sh
           bash -n tools/greenmetal-desktop-status.sh
