@@ -115,7 +115,10 @@ jobs:
 
       - name: Install user-space build dependencies
         run: |
-          brew install meson ninja cmake llvm libclc spirv-llvm-translator glslang pkgconf
+          brew install meson ninja cmake llvm libclc spirv-llvm-translator glslang pkgconf python@3.12
+          PY312="$(brew --prefix python@3.12)/bin"
+          "$PY312/python3.12" -m pip install --upgrade pip packaging mako
+          echo "$PY312" >> "$GITHUB_PATH"
           rustup target add x86_64-apple-darwin
 
       - name: Build complete Stage 1 user-space runtime
