@@ -113,9 +113,6 @@ jobs:
       - name: Build MaxwellAGDC.kext
         run: bash agdc/build.sh
 
-      - name: Prepare pinned Mesa/NVK headers for the Metal plugin
-        run: bash nvk/preparar_mesa.sh
-
       - name: Install user-space build dependencies
         run: |
           brew install meson ninja cmake llvm libclc spirv-llvm-translator glslang pkgconf
