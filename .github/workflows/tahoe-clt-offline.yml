@@ -39,15 +39,21 @@ jobs:
 
           # Select the highest advertised Command Line Tools Xcode version.
           label="$(python3 - <<'PY'
-          import re
           from pathlib import Path
-          text = Path("/tmp/softwareupdate-list.txt").read_text(errors="replace")
           found = []
-          for line in text.splitlines():
-              m = re.search(r'Label:\\s*(Command Line Tools for Xcode ([0-9]+(?:\\.[0-9]+)*)[^\\r\\n]*)', line)
-              if m:
-                  version = tuple(int(x) for x in m.group(2).split("."))
-                  found.append((version, m.group(1).strip()))
+          for line in Path("/tmp/softwareupdate-list.txt").read_text(errors="replace").splitlines():
+              line = line.strip()
+              if "Label:" not in line:
+                  continue
+              label = line.split("Label:", 1)[1].strip()
+              prefix = "Command Line Tools for Xcode "
+              if label.startswith(prefix):
+                  version_text = label[len(prefix):].split("-", 1)[0]
+                  try:
+                      version = tuple(int(x) for x in version_text.split("."))
+                  except ValueError:
+                      continue
+                  found.append((version, label))
           if not found:
               raise SystemExit("No Command Line Tools label advertised by softwareupdate")
           print(max(found, key=lambda x: x[0])[1])
