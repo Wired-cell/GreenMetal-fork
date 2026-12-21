@@ -156,8 +156,11 @@ jobs:
             lipo "$bundle/Contents/MacOS/$executable" -verify_arch x86_64
             echo "validated: $bundle ($executable)"
           done
-          test -f metal/out-lib/NVMTLDriver
-          lipo metal/out-lib/NVMTLDriver -verify_arch x86_64
+          test -f build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver
+          lipo build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver -verify_arch x86_64
+          test -f build/stage1/nvmtl/libnvmtl_translate.dylib
+          test -f build/stage1/nvmtl/libvulkan_nouveau.dylib
+          test -f build/stage1/NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib
 
       - name: Record build metadata
         if: always()
