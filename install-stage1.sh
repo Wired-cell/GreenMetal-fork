@@ -40,8 +40,19 @@ done
 # the complete payload has passed validation.
 chmod 755 "$DEPLOY"/*.sh "$BUNDLES/install_gpubundles.sh"
 echo "Preflight passed. Installing Stage 1 only; the NVIDIA display path is left in place."
-bash "$DEPLOY/install_maxwellmetal.sh"
-bash "$DEPLOY/allowlist_install.sh"
+if ! bash "$DEPLOY/install_maxwellmetal.sh"; then
+  echo "STOP: Stage 1 kext/runtime install failed." >&2
+  if [ -f /Library/KernelCollections/AuxiliaryKernelExtensions.kc.maxwell-backup ]; then
+    echo "Attempting automatic rollback..." >&2
+    bash "$ROOT/uninstall-stage1.sh" || echo "WARNING: automatic rollback incomplete; use RECUPERACAO.txt." >&2
+  fi
+  exit 1
+fi
+if ! bash "$DEPLOY/allowlist_install.sh"; then
+  echo "STOP: allow-list installation failed; rolling Stage 1 back." >&2
+  bash "$ROOT/uninstall-stage1.sh" || echo "WARNING: automatic rollback incomplete; use RECUPERACAO.txt." >&2
+  exit 1
+fi
 echo
 echo "Stage 1 installation completed. Reboot, then run:"
 echo "  bash $DEPLOY/pos_boot.sh"
