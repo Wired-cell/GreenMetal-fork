@@ -91,7 +91,7 @@ LLVM_DYLIB="$LLVM_BUILD/lib/libLLVM.dylib"
 [ -f "$LLVM_DYLIB" ] || die "private LLVM dylib missing"
 
 echo "== 6. Assemble and sign Stage 1 user-space bundle"
-mkdir -p "$OUT/NVMTLDriver.bundle/Contents/MacOS/air-runtime" "$OUT/nvmtl" "$OUT/licenses"
+mkdir -p "$OUT/NVMTLDriver.bundle/Contents/MacOS/air-runtime" "$OUT/NVMTLDriver.bundle/Contents/Resources/air-runtime" "$OUT/nvmtl" "$OUT/licenses"
 cp "$ROOT/metal/out-lib/NVMTLDriver" "$OUT/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver" 2>/dev/null || true
 # Build the release-flavour plugin directly; do not ship the diagnostic/dev flavour.
 (
@@ -108,6 +108,8 @@ cp "$LLVM_DYLIB" "$OUT/NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dyl
 cp "$NULLMOTH/translator/LICENSE" "$OUT/licenses/metal2vulkan-LGPL-3.0.txt"
 cp "$NULLMOTH/translator/COPYING" "$OUT/licenses/metal2vulkan-GPL-3.0.txt"
 cp "$LLVMROOT/llvm/LICENSE.TXT" "$OUT/licenses/LLVM-LICENSE.txt"
+cp "$LLVMROOT/llvm/LICENSE.TXT" "$OUT/NVMTLDriver.bundle/Contents/Resources/air-runtime/LLVM-LICENSE.txt"
+[ -f "$MESA/docs/license.rst" ] && cp "$MESA/docs/license.rst" "$OUT/licenses/Mesa-license.rst"
 cat > "$OUT/NVMTLDriver.bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
