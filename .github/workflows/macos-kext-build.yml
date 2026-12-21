@@ -175,20 +175,13 @@ jobs:
           done > build-report/test-and-library-sha256.txt
 
       - name: Upload build artifacts
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: greenmetal-kexts-${{ github.sha }}
+          name: greenmetal-stage1-installer-${{ github.sha }}
           path: |
-            kext/MaxwellMetal/build/MaxwellMetal.kext
-            accel/build/MaxwellAccel.kext
-            fb/build/MaxwellFB.kext
-            agdc/build/MaxwellAGDC.kext
-            metal/out-lib/NVMTLDriver
-            metal/out-lib/NVMTLDriver.err
-            libnvrm387/build/test_xlate
-            libnvrm387/build/libnvrm387.a
-            libnvrm387/build/test_video_classes
+            greenmetal-stage1-installer.zip
+            build/stage1/
             build-report/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
