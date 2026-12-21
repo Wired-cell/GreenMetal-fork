@@ -2,13 +2,15 @@ name: macOS kext build
 
 on:
   push:
-    branches: [main, "ci/**", "video/**"]
+    branches: [main, "ci/**", "video/**", "installer/**"]
     paths:
       - "kext/**"
       - "accel/**"
       - "fb/**"
       - "agdc/**"
       - "metal/**"
+      - "tools/build-stage1-runtime.sh"
+      - "tools/air_runtime.exports"
       - "nvk/**"
       - "libnvrm387/**"
       - "nvrm_r387.h"
@@ -43,7 +45,7 @@ jobs:
   build-kexts:
     name: Build and test x86_64 Tahoe components
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -70,6 +72,7 @@ jobs:
           bash -n fb/build.sh
           bash -n agdc/build.sh
           bash -n metal/build_plugin.sh
+          bash -n tools/build-stage1-runtime.sh
           bash -n nvk/preparar_mesa.sh
           bash -n tools/greenmetal-check.sh
           bash -n tools/greenmetal-desktop-status.sh
@@ -111,8 +114,31 @@ jobs:
       - name: Prepare pinned Mesa/NVK headers for the Metal plugin
         run: bash nvk/preparar_mesa.sh
 
-      - name: Build Metal user-space plugin
-        run: bash metal/build_plugin.sh
+      - name: Install user-space build dependencies
+        run: |
+          brew install meson ninja cmake llvm libclc spirv-llvm-translator glslang pkgconf
+          rustup target add x86_64-apple-darwin
+
+      - name: Build complete Stage 1 user-space runtime
+        run: |
+          bash tools/build-stage1-runtime.sh "$PWD/build/stage1"
+
+      - name: Assemble Stage 1 installer package
+        run: |
+          set -euo pipefail
+          PKG="$PWD/build/stage1-package"
+          mkdir -p "$PKG/kext/deploy" "$PKG/kext/gpubundles"
+          cp -R kext/MaxwellMetal/build/MaxwellMetal.kext "$PKG/kext/deploy/MaxwellMetal.kext"
+          for f in install_maxwellmetal.sh uninstall_maxwellmetal.sh allowlist_install.sh pos_boot.sh arm_metal_at_boot.sh install_metal_boot_arm.sh local.maxwell.arm-metal-at-boot.plist nvmtl-allow.txt RECUPERACAO.txt; do
+            cp "kext/deploy/$f" "$PKG/kext/deploy/$f"
+          done
+          cp -R build/stage1/NVMTLDriver.bundle "$PKG/kext/gpubundles/NVMTLDriver.bundle"
+          cp -R build/stage1/nvmtl "$PKG/kext/gpubundles/nvmtl"
+          cp kext/gpubundles/install_gpubundles.sh kext/gpubundles/rollback_gpubundles.sh "$PKG/kext/gpubundles/"
+          cp -R build/stage1/licenses "$PKG/licenses"
+          cp install-stage1.sh uninstall-stage1.sh STAGE1-INSTALLER-README.md "$PKG/"
+          chmod 755 "$PKG"/*.sh "$PKG/kext/deploy"/*.sh "$PKG/kext/gpubundles"/*.sh
+          ditto -c -k --sequesterRsrc --keepParent "$PKG" "$PWD/greenmetal-stage1-installer.zip"
 
       - name: Validate kext bundles and architecture
         run: |
