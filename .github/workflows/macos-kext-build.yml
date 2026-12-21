@@ -155,7 +155,7 @@ jobs:
           cp kext/gpubundles/install_gpubundles.sh kext/gpubundles/rollback_gpubundles.sh "$PKG/kext/gpubundles/"
           cp -R build/stage1/licenses "$PKG/licenses"
           cp install-stage1.sh uninstall-stage1.sh STAGE1-INSTALLER-README.md "$PKG/"
-          chmod 755 "$PKG"/*.sh "$PKG/kext/deploy"/*.sh "$PKG/kext/gpubundles"/*.sh
+          chmod 755 "$PKG"/*.sh "$PKG/kext/deploy"/*.sh "$PKG/kext/deploy/mtlprobe" "$PKG/kext/gpubundles"/*.sh
           ditto -c -k --sequesterRsrc --keepParent "$PKG" "$PWD/greenmetal-stage1-installer.zip"
 
       - name: Validate kext bundles and architecture
