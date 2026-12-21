@@ -164,9 +164,9 @@ jobs:
           done
           test -f build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver
           lipo build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver -verify_arch x86_64
-          for binary in \\
-            build/stage1/nvmtl/libnvmtl_translate.dylib \\
-            build/stage1/nvmtl/libvulkan_nouveau.dylib \\
+          for binary in \
+            build/stage1/nvmtl/libnvmtl_translate.dylib \
+            build/stage1/nvmtl/libvulkan_nouveau.dylib \
             build/stage1/NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib
           do
             test -f "$binary"
