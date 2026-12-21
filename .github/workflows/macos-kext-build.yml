@@ -46,7 +46,7 @@ concurrency:
 jobs:
   build-kexts:
     name: Build and test x86_64 Tahoe components
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 120
     steps:
       - name: Check out source
@@ -66,6 +66,8 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx --show-sdk-version
           xcrun --find clang
+          echo "Runner architecture: $(uname -m)"
+          test "$(uname -m)" = "x86_64"
 
       - name: Validate shell scripts
         run: |
@@ -116,9 +118,10 @@ jobs:
       - name: Install user-space build dependencies
         run: |
           brew install meson ninja cmake llvm libclc spirv-llvm-translator glslang pkgconf python@3.12
-          PY312="$(brew --prefix python@3.12)/bin"
-          "$PY312/python3.12" -m pip install --upgrade pip packaging mako
-          echo "$PY312" >> "$GITHUB_PATH"
+          PY312="$(brew --prefix python@3.12)/bin/python3.12"
+          "$PY312" -m venv "$RUNNER_TEMP/mesa-python"
+          "$RUNNER_TEMP/mesa-python/bin/python" -m pip install --upgrade pip packaging mako
+          echo "$RUNNER_TEMP/mesa-python/bin" >> "$GITHUB_PATH"
           rustup target add x86_64-apple-darwin
 
       - name: Build complete Stage 1 user-space runtime
@@ -160,9 +163,15 @@ jobs:
           done
           test -f build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver
           lipo build/stage1/NVMTLDriver.bundle/Contents/MacOS/NVMTLDriver -verify_arch x86_64
-          test -f build/stage1/nvmtl/libnvmtl_translate.dylib
-          test -f build/stage1/nvmtl/libvulkan_nouveau.dylib
-          test -f build/stage1/NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib
+          for binary in \\
+            build/stage1/nvmtl/libnvmtl_translate.dylib \\
+            build/stage1/nvmtl/libvulkan_nouveau.dylib \\
+            build/stage1/NVMTLDriver.bundle/Contents/MacOS/air-runtime/libLLVM.dylib
+          do
+            test -f "$binary"
+            lipo "$binary" -verify_arch x86_64
+            echo "validated x86_64: $binary"
+          done
 
       - name: Record build metadata
         if: always()
@@ -170,6 +179,7 @@ jobs:
           mkdir -p build-report
           {
             echo "macOS runner: $(sw_vers -productVersion)"
+            echo "Runner architecture: $(uname -m)"
             echo "SDK: $(xcrun --sdk macosx --show-sdk-version)"
             echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
             find kext accel fb agdc -path '*/build/*.kext/Contents/Info.plist' -print
