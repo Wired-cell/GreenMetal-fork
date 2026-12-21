@@ -19,14 +19,14 @@ permissions:
 jobs:
   fetch-clt:
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Identify runner
         run: |
           sw_vers
           uname -m
 
-      - name: Trigger Apple on-demand CLT discovery and download without installing
+      - name: Discover and download the newest Apple CLT package
         shell: bash
         run: |
           set -euo pipefail
@@ -35,69 +35,78 @@ jobs:
           trap cleanup EXIT
           touch "$trigger"
 
-          echo "Available software updates after enabling on-demand CLT discovery:"
-          listing="$(softwareupdate --list --verbose 2>&1 || true)"
-          printf '%s\n' "$listing"
+          softwareupdate --list --verbose 2>&1 | tee /tmp/softwareupdate-list.txt || true
 
-          label="$(printf '%s\n' "$listing" | sed -nE 's/^[[:space:]]*\*[[:space:]]*Label:[[:space:]]*(Command Line Tools[^[:cntrl:]]*)[[:space:]]*$/\1/p' | head -n 1)"
-          if [[ -z "$label" ]]; then
-            label="$(printf '%s\n' "$listing" | sed -nE 's/^[[:space:]]*Label:[[:space:]]*(Command Line Tools[^[:cntrl:]]*)[[:space:]]*$/\1/p' | head -n 1)"
-          fi
-          if [[ -z "$label" ]]; then
-            echo "::error::No Command Line Tools label was advertised by softwareupdate after creating the install-on-demand trigger."
-            exit 20
-          fi
+          # Select the highest advertised Command Line Tools Xcode version.
+          label="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path("/tmp/softwareupdate-list.txt").read_text(errors="replace")
+          found = []
+          for line in text.splitlines():
+              m = re.search(r'Label:\\s*(Command Line Tools for Xcode ([0-9]+(?:\\.[0-9]+)*)[^\\r\\n]*)', line)
+              if m:
+                  version = tuple(int(x) for x in m.group(2).split("."))
+                  found.append((version, m.group(1).strip()))
+          if not found:
+              raise SystemExit("No Command Line Tools label advertised by softwareupdate")
+          print(max(found, key=lambda x: x[0])[1])
+          PY
+          )"
 
-          echo "Selected exact Apple update label: $label"
+          echo "Selected newest Apple update: $label"
           sudo softwareupdate --download "$label" --verbose
 
-          mkdir -p dist
-          echo "Downloaded update cache contents:"
-          sudo find /Library/Updates -type f -maxdepth 6 -print 2>/dev/null || true
-
-          # softwareupdate downloads the original signed installer payload into
-          # its update cache. Copy only actual installer containers; never rebuild
-          # or repackage the installed toolchain.
+          mkdir -p dist/packages
+          # Do not use process substitution here: the prior version had an
+          # escaping error that prevented this loop from parsing in Bash.
+          sudo find /Library/Updates -type f -name '*.pkg' -print0 > /tmp/clt-pkg-paths.bin
+          count=0
           while IFS= read -r -d '' src; do
-            base="$(basename "$src")"
-            case "$base" in
-              *.pkg|*.dmg)
-                dst="dist/$base"
-                if [[ ! -e "$dst" ]]; then
-                  sudo cp "$src" "$dst"
-                fi
-                ;;
-            esac
-          done < <(sudo find /Library/Updates -type f \\( -name '*.pkg' -o -name '*.dmg' \\) -print0 2>/dev/null)
+            rel="${src#/Library/Updates/}"
+            mkdir -p "dist/packages/$(dirname "$rel")"
+            sudo cp "$src" "dist/packages/$rel"
+            count=$((count + 1))
+          done < /tmp/clt-pkg-paths.bin
 
-          if ! compgen -G 'dist/*.pkg' >/dev/null && ! compgen -G 'dist/*.dmg' >/dev/null; then
-            echo "::error::softwareupdate reported a download, but no original .pkg/.dmg was found in /Library/Updates."
+          if [[ "$count" -eq 0 ]]; then
+            echo "::error::softwareupdate completed but no .pkg files were found in /Library/Updates."
             exit 21
           fi
 
-          printf 'softwareupdate label: %s\n' "$label" > dist/source.txt
-          sw_vers >> dist/source.txt
-          uname -m >> dist/source.txt
+          {
+            echo "Selected label: $label"
+            sw_vers
+            uname -m
+            echo "Copied package files: $count"
+            echo "Original cache paths:"
+            tr '\0' '\n' < /tmp/clt-pkg-paths.bin
+          } > dist/SOURCE-INFO.txt
 
-      - name: Verify original Apple package and produce checksums
+          echo "Collected Apple package files:"
+          find dist -type f -print
+
+      - name: Verify Apple package signatures and checksums
+        shell: bash
         run: |
           set -euo pipefail
-          found=0
-          for f in dist/*.pkg dist/*.dmg; do
-            [ -e "$f" ] || continue
-            found=1
-            file "$f"
-            shasum -a 256 "$f"
-            if [[ "$f" == *.pkg ]]; then
-              pkgutil --check-signature "$f"
-            fi
+          shopt -s nullglob
+          packages=(dist/packages/**/*.pkg dist/packages/*.pkg)
+          if [[ "${#packages[@]}" -eq 0 ]]; then
+            echo "::error::No package files staged."
+            exit 22
+          fi
+          : > dist/SHA256SUMS.txt
+          for pkg in "${packages[@]}"; do
+            echo "Checking $pkg"
+            pkgutil --check-signature "$pkg"
+            shasum -a 256 "$pkg" >> dist/SHA256SUMS.txt
           done
-          test "$found" -eq 1
 
-      - name: Upload original Apple package
+      - name: Upload original Apple Command Line Tools packages
         uses: actions/upload-artifact@v4
         with:
           name: Apple-Command-Line-Tools-Tahoe-x86_64
-          path: dist/*
+          path: dist/
           if-no-files-found: error
           retention-days: 14
