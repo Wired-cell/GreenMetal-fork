@@ -10,10 +10,13 @@ die(){ echo "STOP: $*" >&2; exit 1; }
 major="$(/usr/bin/sw_vers -productVersion | /usr/bin/cut -d. -f1)"
 [ "$major" = "26" ] || die "Expected macOS 26 Tahoe; found $(/usr/bin/sw_vers -productVersion)."
 [ -d "$DEPLOY/MaxwellMetal.kext" ] || die "MaxwellMetal.kext missing from package."
-for f in install_maxwellmetal.sh allowlist_install.sh uninstall_maxwellmetal.sh pos_boot.sh arm_metal_at_boot.sh install_metal_boot_arm.sh nvmtl-allow.txt; do
+for f in install_maxwellmetal.sh allowlist_install.sh uninstall_maxwellmetal.sh pos_boot.sh arm_metal_at_boot.sh install_metal_boot_arm.sh nvmtl-allow.txt mtlprobe; do
   [ -f "$DEPLOY/$f" ] || die "Stage 1 deployment file missing: $f"
 done
 [ -f "$DEPLOY/local.maxwell.arm-metal-at-boot.plist" ] || die "Boot helper LaunchDaemon plist missing."
+[ -x "$DEPLOY/mtlprobe" ] || die "Metal compute probe missing or not executable."
+/usr/bin/lipo "$DEPLOY/mtlprobe" -verify_arch x86_64 >/dev/null 2>&1 || die "Metal compute probe is not x86_64."
+/usr/bin/codesign --verify --strict "$DEPLOY/mtlprobe" >/dev/null 2>&1 || die "Metal compute probe signature invalid."
 [ -f "$BUNDLES/install_gpubundles.sh" ] || die "GPU bundle installer missing."
 for f in \
   "$BUNDLES/NVMTLDriver.bundle/Contents/Info.plist" \
