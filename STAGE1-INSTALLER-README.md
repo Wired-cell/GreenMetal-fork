@@ -10,7 +10,7 @@ The package must include the following files:
 - `kext/gpubundles/nvmtl/libnvmtl_translate.dylib`
 - `kext/gpubundles/nvmtl/libvulkan_nouveau.dylib`
 
-**The currently published CI artifact is incomplete.** It contains the compiled kext and the bare NVMTLDriver executable, but not the complete bundle, LLVM runtime, shader translator, or NVK library. Do not run the installer from that artifact. The installer intentionally stops if any of these files are absent.
+The CI package rebuilds the fork's kexts from source and stages the unchanged, upstream-tested x86_64 Metal plugin, NVK, shader translator and LLVM runtime from GreenMetal 0.1.0-alpha. The downloaded release archive is pinned by SHA-256 and cached by GitHub Actions. The original release's kexts are **not** copied; only its user-space runtime is reused. If this fork changes the plugin, NVK patches, translator or LLVM runtime, the full source-build path in `tools/build-stage1-runtime.sh` must be run and the pinned runtime baseline updated deliberately.
 
 ## Install
 
