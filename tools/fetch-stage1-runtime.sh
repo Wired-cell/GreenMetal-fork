@@ -39,7 +39,7 @@ LLVM="$BUNDLE/Contents/MacOS/air-runtime/libLLVM.dylib"
 # original release's kexts: all GreenMetal kexts are built from this fork below.
 codesign --verify --deep --strict "$BUNDLE" || die "upstream Metal bundle signature invalid"
 for binary in "$BUNDLE/Contents/MacOS/NVMTLDriver" "$LLVM" "$NVK" "$XLATE"; do
-  lipo -verify_arch x86_64 "$binary" || die "not x86_64: $binary"
+  lipo "$binary" -verify_arch x86_64 || die "not x86_64: $binary"
   codesign --verify --strict "$binary" || die "signature invalid: $binary"
 done
 plutil -lint "$BUNDLE/Contents/Info.plist"
