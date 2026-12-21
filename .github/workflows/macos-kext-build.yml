@@ -22,6 +22,7 @@ on:
       - ".github/workflows/macos-kext-build.yml"
   pull_request:
     paths:
+      - "tools/fetch-stage1-runtime.sh"
       - "tools/build-stage1-runtime.sh"
       - "tools/air_runtime.exports"
       - "kext/**"
