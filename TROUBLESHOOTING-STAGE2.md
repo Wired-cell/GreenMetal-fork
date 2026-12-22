@@ -144,3 +144,22 @@ If Recovery rejects this syntax, consult its local `kmutil inspect --help`; do n
 ## Updated next diagnostic
 
 In Recovery, compare the three Auxiliary Kernel Collections with explicit x86_64 architecture and filter for the relevant Maxwell/NVIDIA bundle IDs. This is read-only. Do not rebuild, replace, or delete any collection until membership of each file is established.
+
+
+## Active/staged AuxKC membership confirmed (2026-12-22)
+
+The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellAccel --show-extension-info` against five collections. All five emitted the generic Recovery warning `com.apple.driver.KextExcludeList was not found!`; this warning did not prevent extension information from being printed.
+
+- Active `AuxiliaryKernelExtensions.kc`: contains `local.maxwell.MaxwellAccel 0.4.6`, `local.maxwell.MaxwellMetal 0.7.6`, NVIDIA Startup/Resman, and GM100/GF100/GK100/GP100 HALs. It does not list `GeForceWeb`.
+- `.kc.troca`: also contains MaxwellAccel 0.4.6 and MaxwellMetal 0.7.6 plus the NVIDIA Startup/Resman/HAL set; no GeForceWeb.
+- `.kc.pre-troca`: contains MaxwellMetal and NVIDIA Startup/Resman/HALs plus GeForceWeb, but no MaxwellAccel.
+- `.kc.maxwell-backup` and `.kc.maxwell-prev`: contain the older Web Driver set including GeForceWeb, but no MaxwellAccel.
+- Therefore the active and staged Stage 2 collections both enumerate MaxwellAccel. The previous/pre-transition collections do not. This rules out the simple hypothesis that MaxwellAccel was omitted from the active AuxKC.
+- The repeated KextExcludeList warning is not the differentiator: it appears for every inspected collection, including older collections where extension metadata is successfully printed.
+- The boot failure must now be investigated as a runtime/load/dependency/initialization issue, not by blindly rebuilding the AuxKC or copying MaxwellAccel into it again. Preserve all current collections and backups.
+
+## Next repair investigation
+
+- Correlate the boot log's `com.apple.driver.IOVersatile` dependency-resolution failure and failed IOVersatile class allocations with the Stage 2 MaxwellAccel load/attach path. The fact that MaxwellAccel is present in the AuxKC does not prove it successfully loaded or attached to the GM206.
+- Inspect the exact Tahoe 26.7.4 `IOVersatile.kext` bundle metadata and its declared dependencies, then compare those with the boot log and the exact MaxwellAccel binary's linked symbols/dependencies. Do not remove or replace Apple's IOVersatile kext as a speculative fix.
+- Do not replace the GreenMetal MaxwellAccel with NullMoth 2.8.1 binaries: upstream 2.8.1 is not established as a compatible Maxwell/r387 build. Treat the NullMoth issue report as a lead for source-level investigation only.
