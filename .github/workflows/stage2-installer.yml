@@ -76,6 +76,20 @@ jobs:
             lipo "$k/Contents/MacOS/$bin" -verify_arch x86_64
           done
           chmod +x "$OUT/install-stage2.sh" "$OUT/finish-stage2.sh" "$OUT/kext/troca/"*.sh
+          echo "== Validate all installer shell scripts"
+          find "$OUT" -name '*.sh' -type f -print0 | while IFS= read -r -d '' script; do
+            bash -n "$script"
+          done
+          echo "== Validate LaunchDaemon plist"
+          plutil -lint "$OUT/kext/troca/local.maxwell.metal-desktop-at-boot.plist"
+          if grep -nF '\${' "$OUT/finish-stage2.sh"; then
+            echo "ERROR: escaped shell variable expansion found in finish-stage2.sh"
+            exit 1
+          fi
+          grep -q 'P+=( -p' "$OUT/finish-stage2.sh" && {
+            echo "ERROR: malformed AuxKC argument array"
+            exit 1
+          } || true
           ditto -c -k --sequesterRsrc --keepParent "$OUT" "$RUNNER_TEMP/GreenMetal-Stage2-Installer.zip"
           unzip -t "$RUNNER_TEMP/GreenMetal-Stage2-Installer.zip"
       - uses: actions/upload-artifact@v4
