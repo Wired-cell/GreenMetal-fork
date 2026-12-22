@@ -58,17 +58,22 @@ jobs:
           Stage 1 must already be installed and its Metal compute probe must pass.
           This installer is deliberately two-part:
             1. sudo ./install-stage2.sh
-               Requires bootable system clone, tested EFI USB, SSH, OCLP app.
-               Prepares a trial AuxKC, then asks for a second explicit confirmation.
-               IMPORTANT: the switch blesses Apple's sealed snapshot and removes ALL
-               OCLP system-volume patches, not just graphics patches. OCLP auto-patching
-               is disabled. Have a bootable clone and tested EFI USB before proceeding.
+               Requires Stage 1, NVIDIA RM, OCLP app and compatible SIP configuration.
+               No SSH, clone, or EFI-USB preflight is performed; user reports offline
+               recovery through saved EFI, macOS Recovery and Linux.
+               Prepares a trial AuxKC, then asks for explicit confirmation.
+               IMPORTANT: the switch blesses Apple's existing sealed snapshot and removes
+               ALL OCLP system-volume patches, not just graphics patches. OCLP auto-patching
+               is disabled. No new APFS snapshot is created by this installer; the existing
+               sealed snapshot is mounted read-only during preparation.
             2. Add nvaccel=1 to OpenCore boot-args and reboot.
             3. sudo ./finish-stage2.sh
                Only proceeds if MaxwellAccel is actually loaded; then adds MaxwellFB,
                MaxwellAGDC and the one-shot WindowServer Metal transition.
-          Rollback over SSH:
-               sudo ./kext/troca/9_voltar.sh
+          Rollback:
+               sudo ./kext/troca/9_voltar.sh (if macOS boots)
+          If macOS does not boot, use the saved EFI, macOS Recovery or Linux.
+          No SSH check is made. No new APFS snapshot is created by this installer.
           Keep this entire folder on disk. No IOPresentment/zero-copy is enabled.
           This is experimental and has not been validated on your specific machine.
           EOF
