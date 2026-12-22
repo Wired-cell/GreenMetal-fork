@@ -15,6 +15,7 @@ done
 kmutil showloaded --list-only 2>/dev/null | grep -q 'local.maxwell.MaxwellMetal' || die "Stage 1 MaxwellMetal is not loaded."
 kmutil showloaded --list-only 2>/dev/null | grep -q 'com.nvidia.web.NVDAResmanWeb' || die "NVIDIA Web Driver RM is not loaded."
 [ -d /Applications/OpenCore-Patcher.app ] || die "OpenCore Legacy Patcher app not found; rollback would not be available."
+csrutil status 2>/dev/null | grep -q 'Kext Signing: disabled' || die "Kext Signing must be disabled in SIP for this experimental kext stack."
 nc -z -w1 127.0.0.1 22 || die "Enable Remote Login (SSH) before Stage 2. It is the recovery path if the display goes black."
 diskutil apfs listSnapshots / | grep -q 'com.apple.os.update-' || die "No sealed macOS update snapshot found; cannot prepare the Stage 2 AuxKC."
 echo "Detected Stage 1 and NVIDIA RM. WARNING: 2_trocar.sh blesses the sealed Apple snapshot, removing ALL OCLP system-volume patches (not only graphics patches). It also changes the AuxKC and disables OCLP auto-patching."
