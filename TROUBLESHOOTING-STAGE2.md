@@ -289,3 +289,39 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - These are not kernel panics and do not directly identify the faulting instruction as inside NVMTLDriver; however, the repeated WindowServer crashes are temporally associated with the Metal plugin being loaded and the transition experiment. They strongly establish that the current WindowServer Metal/scanout transition is unstable. The exact plugin/API interaction or Apple CoreAnimation path still needs symbol/diagnostic analysis.
 - The xpcproxy sandbox kernel panic at 14:00:47 is a separate report and must not be confused with these WindowServer process crashes.
 - This supports keeping automatic WindowServer Metal switching disabled until the crash is fixed. The app-level Metal compute path can still work independently; do not conflate it with a stable desktop compositor.
+
+
+## Recovery diagnostic ZIP reviewed (2026-12-22; collection 09:19:33)
+
+### Confirmed current installation state
+
+- The Recovery diagnostic ZIP shows the ACTIVE AuxKC at `/Library/KernelCollections/AuxiliaryKernelExtensions.kc` contains all four GreenMetal kexts:
+  - MaxwellMetal 0.7.6
+  - MaxwellAccel 0.4.6
+  - MaxwellFB 0.2.2
+  - MaxwellAGDC 0.4.2
+- The active AuxKC also contains NVIDIA Startup, Resman and GM100 HAL plus GF100/GK100/GP100 HAL bundles. GeForceWeb is intentionally absent from this Stage 2 collection, consistent with the documented GreenMetal Stage 2 replacement path; do not add GeForceWeb blindly.
+- All four GreenMetal kext bundle directories and their executables are present under Data/Library/Extensions. Their observed directory and executable ownership is root:wheel; executable mode is 755. No ownership failure is evident in this inventory.
+- All four executable files begin with Mach-O magic `cf fa ed fe`, confirming thin x86_64 Mach-O format. This does not validate linked symbols or API compatibility.
+- All four plist files were readable by plutil. MaxwellFB personality specifically matches PCI ID `0x140110de` (GTX 960 GM206). MaxwellAGDC executable is `NVRMAGDC` and its declared dependency is AppleGraphicsDeviceControl 1.0.0.
+- The `.troca` staged AuxKC contains MaxwellMetal and MaxwellAccel but not MaxwellFB/AGDC; this is the earlier intermediate Stage 2 collection. The active AuxKC is the later finished collection with all four. Therefore the current boot's problem cannot be explained by the simple claim that the active AuxKC lacks the final two kexts.
+- Current NVRAM boot-args from Recovery are exactly: `-v debug=0x100 keepsyms=1 npci=0x3000 alcid=1 -no_compat_check revpatch=sbvmm amfi_get_out_of_my_way=0x1 ngfxgl=1 ngfxcompat=1 nvda_drv_vrl=1 nvaccel=1`. No `nvaccelarm=1` token is present.
+- System KC filtered query for IOVersatile returned no extension info. This remains inconclusive about whether it is supplied by another collection/path; do not remove Apple's IOVersatile.
+- APFS system volume is sealed and has one non-purgeable update snapshot. Data volume has ~73.2 GB free. Do not create or delete snapshots.
+
+### Crash-report evidence
+
+- The ZIP contains numerous WindowServer crash reports from earlier boots (11:13–11:16), plus watchdog stackshots. They are not a crash report from the user's most recent failed Recovery boot; the latest boot attempt did not generate a new report in this collection.
+- WindowServer crashes at 11:15:53 and 11:16:14 are SIGSEGV / KERN_INVALID_ADDRESS in Apple's CoreAnimation software-rasterizer/blit paths: `CA::OGL::SW::scanline`, `CA::OGL::SW::scan_convert`, and `layer_blit_byte_ARGB8_RGB8`.
+- WindowServer at 11:16:56 likewise SIGSEGVs at address 0x84 in `CA::OGL::SW::scanline` after `CGBlt_fillBytes` / `memset_pattern16_sse_np`.
+- An earlier 11:13:04 report is SIGABRT in Apple's `CA::OGL::Context::push_surface` / `FlattenNode::retain_surface` / `ImagingNode::render` assertion path.
+- These faulting frames are in Apple CoreAnimation software OGL/rasterization code, not directly inside the GreenMetal plugin. NVMTLDriver is present in the WindowServer loaded-image lists in these reports, so an interaction remains plausible, but the report alone does not prove the plugin caused the Apple-side fault.
+- A separate 10:55 watchdog stackshot records WindowServer initialization incomplete after IOKitWaitQuiet, following a prior signal-11 exit. This reinforces that WindowServer was not stabilizing during those earlier experiments.
+- The kernel panic report at 14:00:47 is a distinct xpcproxy / Apple sandbox panic, not a GreenMetal backtrace. Do not conflate it with the WindowServer crashes or the later photographed verbose hang.
+
+### Current repair decision
+
+- Do not rebuild the AuxKC or reinstall/add the four GreenMetal kexts: the current active AuxKC already contains all four, and the on-disk bundle ownership is root:wheel.
+- Do not enable `nvaccelarm=1` or IOPresentment yet. The current boot-args have `nvaccel=1` only, and the desktop transition has repeatedly produced WindowServer crashes.
+- A controlled isolation test is warranted: preserve the exact current boot-args, remove only `nvaccel=1` from NVRAM, and attempt one boot. This does not uninstall GreenMetal or alter the AuxKC; it tests whether accelerator activation is the immediate cause of the boot hang. The original boot-args must be restorable exactly. If boot proceeds with nvaccel disabled, next patch/debug the accelerator/scanout activation path; if it still hangs, investigate the broader NVIDIA/Apple graphics initialization path rather than attributing it to the GreenMetal accelerator alone.
+- Script prepared: `GreenMetal-Boot-Isolation.sh`, usage `bash <script> disable` then `bash <script> restore`. It backs up the exact current boot-args in `/Users/Shared/GreenMetal-boot-args-before-isolation.txt`, removes only the exact `nvaccel=1` token, verifies the NVRAM write, and provides an exact restore mode. It does not touch kexts, AuxKC, snapshots, system volume, or EFI.
