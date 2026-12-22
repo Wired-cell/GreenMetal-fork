@@ -163,3 +163,10 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - Correlate the boot log's `com.apple.driver.IOVersatile` dependency-resolution failure and failed IOVersatile class allocations with the Stage 2 MaxwellAccel load/attach path. The fact that MaxwellAccel is present in the AuxKC does not prove it successfully loaded or attached to the GM206.
 - Inspect the exact Tahoe 26.7.4 `IOVersatile.kext` bundle metadata and its declared dependencies, then compare those with the boot log and the exact MaxwellAccel binary's linked symbols/dependencies. Do not remove or replace Apple's IOVersatile kext as a speculative fix.
 - Do not replace the GreenMetal MaxwellAccel with NullMoth 2.8.1 binaries: upstream 2.8.1 is not established as a compatible Maxwell/r387 build. Treat the NullMoth issue report as a lead for source-level investigation only.
+
+
+## Recovery kmutil BootKC inspection correction (2026-12-22)
+
+- An attempted inspection passed `BootKernelExtensions.kc` using `kmutil inspect -S`, which returned: `error occurred while loading system kext collection: Prelink info has no _BootKCID`.
+- This is consistent with using the System KC option for a Boot KC file. The command has not established corruption of the collection or of IOVersatile.
+- For the BootKC file, use the `-B` / `--boot-path` option (not `-S` / `--system-path`). Re-run as a read-only inspection before drawing conclusions.
