@@ -117,3 +117,30 @@ If Recovery rejects this syntax, consult its local `kmutil inspect --help`; do n
 - User has an EFI backup, macOS Recovery, and Linux available for offline recovery.
 - No new APFS snapshot should be created as part of troubleshooting.
 - All Portuguese installer messages/documentation should be translated into English for this user.
+
+
+## New Recovery inspection result (2026-12-22)
+
+- User ran:
+  `kmutil inspect -A "/Volumes/Install Macos here - Data/Library/KernelCollections/AuxiliaryKernelExtensions.kc" -b local.maxwell.MaxwellAccel --show-extension-info`
+- Recovery printed:
+  - `No variant specified, falling back to release`
+  - `Warning: com.apple.driver.KextExcludeList was not found!`
+  - `auxiliary kext collection at .../AuxiliaryKernelExtensions.kc (...):`
+  - `Extension Information:` followed by no extension details.
+- This output alone is inconclusive: it does not explicitly say "not found", and the command omitted the explicit `-a x86_64` architecture used by the installer's own inspection helpers. Re-run inspection with explicit architecture and compare the active KC with the staged `.troca` and saved `.pre-troca` collections before changing anything.
+- The source `accel/Info.plist` on the Stage 2 branch confirms bundle ID `local.maxwell.MaxwellAccel`, version `0.4.6`, and the same eight `OSBundleLibraries` dependencies the user read from the installed copy. The plist is structurally a dictionary; no malformed type was found in this source copy.
+- The active KC, staged KC, and backup KCs are separate files. Presence of `MaxwellAccel.kext` in `/Library/Extensions` does not prove that it is in the KC selected at boot.
+
+## Cross-reference: NullMoth issue #87
+
+- Upstream issue: https://github.com/nullmoth/1401/issues/87
+- The reporter's Tahoe boot log contains the same `IOVersatile` dependency error and failed class allocations seen on this machine.
+- In a comment, the reporter described a PCI-device-list / dual-processor-board problem: boot hung with a Resizable BAR larger than 64 MB, while smaller values let boot continue but the driver was not picked up. A later comment says "got it with 2.8.1".
+- The 2.8.1 release notes say the driver itself was unchanged from 2.8; the release primarily fixed download fallback and file verification. Thus the comment establishes a successful configuration after moving to 2.8.1, but does not establish that a driver-code change fixed `IOVersatile`.
+- This report used an RTX 3080 Ti and a dual-Xeon Huananzhi X99-F8D board. Its PCI/ReBAR finding is not directly transferable to this Ryzen 7 PRO 2700 + GM206 system.
+- GreenMetal's Maxwell path uses the r387 NVIDIA Web Driver and a custom `MaxwellAccel` port. NullMoth's current driver targets Turing and newer and uses a different NVRM/GSP architecture. Do not replace GreenMetal's Maxwell kexts with NullMoth 2.8.1 binaries. A compatible source-level change would need to be identified and ported deliberately.
+
+## Updated next diagnostic
+
+In Recovery, compare the three Auxiliary Kernel Collections with explicit x86_64 architecture and filter for the relevant Maxwell/NVIDIA bundle IDs. This is read-only. Do not rebuild, replace, or delete any collection until membership of each file is established.
