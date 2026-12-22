@@ -279,3 +279,13 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - Positive evidence: NVAccel service active; WindowServer loaded NVMTLDriver and issued GPU work; scanout resource initialization began when the scanout gate was opened; MaxwellFB subsequently loaded and attached.
 - Not yet proven: MaxwellAGDC loaded/attached, WindowServer successfully presented frames through MaxwellFB/scanout, or IOPresentment/zero-copy flips work.
 - Do not reinstall Stage 1 or blindly duplicate kexts. Next verify all four kexts are present in the final booted AuxKC and check AGDC service registration; then analyze the WindowServer .ips and spin reports from transition attempts against NVAccel scanout/flip logs. Keep IOPresentment disabled until scanout is demonstrated stable.
+
+
+### WindowServer crash reports inside GreenMetalDiag.zip analyzed (2026-12-22)
+
+- The archived WindowServer .ips files are userspace crash reports, distinct from the xpcproxy kernel panic above.
+- Early WindowServer exits at 08:32 and 10:39 are SIGABRT in Apple CoreAnimation OpenGL surface handling: CA::OGL::Context::push_surface / FlattenNode::retain_surface / ImagingNode::render. Both reports list NVMTLDriver and libnvmtl_translate.dylib among loaded images.
+- During the gm-open scanout-gate experiment, WindowServer restarted repeatedly and then crashed with SIGSEGV / KERN_INVALID_ADDRESS (often null, sometimes 0x84) in Apple CoreAnimation software rasterization paths: CA::OGL::SW::scanline / scan_convert, and in one report layer_blit_byte_ARGB8_RGB8. Those reports also list NVMTLDriver and libnvmtl_translate.dylib among loaded images.
+- These are not kernel panics and do not directly identify the faulting instruction as inside NVMTLDriver; however, the repeated WindowServer crashes are temporally associated with the Metal plugin being loaded and the transition experiment. They strongly establish that the current WindowServer Metal/scanout transition is unstable. The exact plugin/API interaction or Apple CoreAnimation path still needs symbol/diagnostic analysis.
+- The xpcproxy sandbox kernel panic at 14:00:47 is a separate report and must not be confused with these WindowServer process crashes.
+- This supports keeping automatic WindowServer Metal switching disabled until the crash is fixed. The app-level Metal compute path can still work independently; do not conflate it with a stable desktop compositor.
