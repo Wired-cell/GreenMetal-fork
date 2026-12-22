@@ -1,0 +1,119 @@
+# Stage 2 troubleshooting notes (personal)
+
+Last updated: 2026-12-22
+
+This is a running diagnostic record for the GreenMetal Stage 2 installation on the target Tahoe system. It is not an installation guide and does not establish that any proposed fix is safe. Keep the working EFI backup and Recovery available.
+
+## Target machine and known-good baseline
+
+- GPU: ASUS GeForce GTX 960 OC, NVIDIA GM206, PCI ID `10de:1401`, 2 GB.
+- OS: macOS Tahoe 26.7.4, build 25G429.
+- CPU/platform: AMD Ryzen 7 PRO 2700, no integrated GPU.
+- NVIDIA Web Driver / OCLP stack was previously loading.
+- Stage 1 was successfully installed and its post-boot probe reported: Metal device creation, shader compilation, GPU execution, and readback succeeded. This proves Metal compute on the GPU, not WindowServer desktop composition.
+- Stage 1 loaded `MaxwellMetal.kext` 0.7.6 alongside NVIDIA Web Driver RM/HAL components.
+
+## Stage 2 boot attempt
+
+- Stage 2 boot argument added: `nvaccel=1`.
+- Boot reached a brief black screen and cursor flash, then remained on verbose output for more than five minutes without reaching the desktop.
+- Visible repeated errors:
+  - `com.apple.driver.IOVersatile` failed to load with `0xdc00800e`.
+  - Message reported unresolved dependencies / `OSBundleLibraries` missing or invalid type.
+  - Related `IOVersatile` class allocations failed.
+- The same log then showed NVAccel user-client creation messages for `NV2DContext` and `IOAccelDisplayPipeUserClient2`. These are encouraging initialization signs but do not prove successful GPU rendering or WindowServer acceleration.
+- No conclusion has been established that IOVersatile is the cause of the hang. It may be an unrelated Apple kext failure.
+
+## Recovery volume layout observed
+
+From `diskutil apfs list` in Recovery:
+
+- Installed system volume: `disk6s4`, named `Install Macos here`, mounted at `/Volumes/Install Macos here`.
+- Installed Data volume: `disk6s1`, named `Install Macos here - Data`, mounted at `/Volumes/Install Macos here - Data`.
+- Installed Preboot: `disk6s2`.
+- Installed Recovery: `disk6s3`.
+- Recovery Base System appeared as `disk1s1`.
+- Main container showed about 73.7 GB unallocated/free at the time of inspection.
+- `diskutil apfs listSnapshots disk6s4` showed one non-purgeable sealed update snapshot named with prefix `com.apple.os.update-`. No new snapshot was created during this troubleshooting.
+
+## Installed Stage 2 files observed
+
+Under `/Volumes/Install Macos here - Data/Library/Extensions`:
+
+- `MaxwellMetal.kext` present.
+- `MaxwellAccel.kext` present.
+- NVIDIA Web Driver kext bundles were present, including `NVDAStartupWeb.kext`, `NVDAResmanWeb.kext`, and GM100/GeForce-related bundles. Several test/backup variants were also listed; do not assume every listed bundle is active.
+
+Under `/Volumes/Install Macos here - Data/Library/KernelCollections`:
+
+- `AuxiliaryKernelExtensions.kc` present, approximately 14 MB.
+- `AuxiliaryKernelExtensions.kc.troca` present, approximately 14 MB.
+- `AuxiliaryKernelExtensions.kc.maxwell-backup` and `.maxwell-prev` present, approximately 15 MB each.
+- These filenames indicate the installer retained multiple collections. Their actual contents and boot selection have not yet been verified.
+
+Kext Info.plist values read from the Data volume:
+
+- MaxwellMetal bundle ID: `local.maxwell.MaxwellMetal`; version `0.7.6`.
+- MaxwellAccel bundle ID: `local.maxwell.MaxwellAccel`; version `0.4.6`.
+- MaxwellAccel `OSBundleLibraries` entries observed:
+  - `com.apple.kpi.mach = 8.0`
+  - `com.apple.kpi.libkern = 8.0`
+  - `com.apple.kpi.bsd = 8.0`
+  - `com.apple.iokit.IOSurface = 1.0`
+  - `com.apple.kpi.iokit = 8.0`
+  - `com.apple.iokit.IOPCIFamily = 1.0.0b1`
+  - `com.apple.iokit.IOGraphicsFamily = 1.0.0b1`
+  - `com.apple.iokit.IOAcceleratorFamily2 = 2.0.0`
+
+Apple kext metadata read from the installed system:
+
+- `/Volumes/Install Macos here/System/Library/Extensions/IOVersatile.kext` exists.
+- Bundle ID: `com.apple.driver.IOVersatile`.
+- Version: `2.5.1`.
+- Its `OSBundleLibraries` is a dictionary, with entries including `com.apple.kpi.bsd`, `com.apple.kpi.libkern`, `com.apple.iokit.IOSerialFamily`, `com.apple.iokit.IOHIDFamily`, `com.apple.kpi.iokit`, `com.apple.kpi.mach`, `com.apple.iokit.IOAudio2Family`, `com.apple.driver.AppleSMC`, and `com.apple.kpi.private`.
+- Presence and a valid-looking plist do not prove that all dependencies are present in the booted kernel collection.
+
+## NullMoth issue / version lead
+
+- User identified a NullMoth GitHub issue where the reporter said they got it working with 2.8.1 rather than 2.5.0.
+- Issue examined: https://github.com/nullmoth/1401/issues/87
+- Official NullMoth 2.8.1 release: https://github.com/nullmoth/nvidia-macos-driver/releases/tag/v2.8.1
+- The 2.8.1 release notes say the driver itself is unchanged from 2.8; 2.8.1 mainly changed download fallback and verification. The report therefore needs more context before treating 2.8.1 as a driver fix.
+- The issue discussion also mentioned PCI-device initialization / Resizable BAR as a possible factor on that reporter's dual-processor platform. This is not established as relevant to this Ryzen/GM206 machine.
+- Do not replace GreenMetal's Maxwell components with NullMoth binaries without checking architecture, GPU generation, ABI, dependencies, and source compatibility. Applicability to GM206 has not been established.
+
+## Current hypotheses (unconfirmed)
+
+1. The Stage 2 Auxiliary Kernel Collection may contain MaxwellAccel but have a dependency, compatibility, or activation issue.
+2. The IOVersatile error may be unrelated to the graphics hang; it should not be patched or removed based only on the visible log.
+3. A PCI/GM206 initialization issue is possible, but there is not yet evidence that Resizable BAR is involved on this machine.
+4. WindowServer/MaxwellFB/MaxwellAGDC finishing steps have not run because macOS has not completed booting. Their absence from the current Data-volume kext listing is consistent with the documented staged installer flow; it is not yet the primary proven cause.
+
+## Next diagnostic action
+
+Use Recovery's `kmutil inspect` to inspect the installed Auxiliary Kernel Collection directly, rather than relying only on the existence of kext folders and KC files.
+
+Recovery's `kmutil inspect --help` output showed:
+- `-A, --auxiliary-path <auxiliary-path>`: path to the auxiliary kernel collection.
+- `-S, --system-path <system-path>`: path to the system kernel collection.
+- `-B, --boot-path <boot-path>`: path to the boot kernel collection.
+- `-b, --bundle-identifier <bundle-identifier>`: filter for a bundle identifier.
+- `--show-extension-info`: show extension information.
+- `--json`: print collection section layout as JSON.
+
+Suggested first read-only inspection (run in Recovery Terminal):
+
+```bash
+kmutil inspect -A "/Volumes/Install Macos here - Data/Library/KernelCollections/AuxiliaryKernelExtensions.kc" -b local.maxwell.MaxwellAccel --show-extension-info
+```
+
+If Recovery rejects this syntax, consult its local `kmutil inspect --help`; do not substitute a create/repair command. Also inspect `local.maxwell.MaxwellMetal` and the collection without the bundle filter. No files should be changed until collection membership and dependency errors are understood.
+
+## Safety / state
+
+- User explicitly wants to fix the current Stage 2 installation, not revert to Stage 1.
+- Do not run rollback, restore a previous AuxKC, delete kexts, or change boot arguments without explicit discussion and a targeted reason.
+- No SSH is available on the Hackintosh; do not make SSH a prerequisite.
+- User has an EFI backup, macOS Recovery, and Linux available for offline recovery.
+- No new APFS snapshot should be created as part of troubleshooting.
+- All Portuguese installer messages/documentation should be translated into English for this user.
