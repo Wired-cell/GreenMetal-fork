@@ -59,8 +59,10 @@ jobs:
           This installer is deliberately two-part:
             1. sudo ./install-stage2.sh
                Requires bootable system clone, tested EFI USB, SSH, OCLP app.
-               Prepares a trial AuxKC, then asks for a second explicit confirmation
-               before removing OCLP Non-Metal patches and publishing Stage 2.
+               Prepares a trial AuxKC, then asks for a second explicit confirmation.
+               IMPORTANT: the switch blesses Apple's sealed snapshot and removes ALL
+               OCLP system-volume patches, not just graphics patches. OCLP auto-patching
+               is disabled. Have a bootable clone and tested EFI USB before proceeding.
             2. Add nvaccel=1 to OpenCore boot-args and reboot.
             3. sudo ./finish-stage2.sh
                Only proceeds if MaxwellAccel is actually loaded; then adds MaxwellFB,
@@ -86,10 +88,8 @@ jobs:
             echo "ERROR: escaped shell variable expansion found in finish-stage2.sh"
             exit 1
           fi
-          grep -q 'P+=( -p' "$OUT/finish-stage2.sh" && {
-            echo "ERROR: malformed AuxKC argument array"
-            exit 1
-          } || true
+          grep -Fq 'P+=(-p "$path")' "$OUT/finish-stage2.sh"
+          grep -Fq 'KARG+=(--kernel /System/Library/Kernels/kernel)' "$OUT/finish-stage2.sh"
           ditto -c -k --sequesterRsrc --keepParent "$OUT" "$RUNNER_TEMP/GreenMetal-Stage2-Installer.zip"
           unzip -t "$RUNNER_TEMP/GreenMetal-Stage2-Installer.zip"
       - uses: actions/upload-artifact@v4
