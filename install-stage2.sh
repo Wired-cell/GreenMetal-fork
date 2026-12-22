@@ -16,18 +16,15 @@ kmutil showloaded --list-only 2>/dev/null | grep -q 'local.maxwell.MaxwellMetal'
 kmutil showloaded --list-only 2>/dev/null | grep -q 'com.nvidia.web.NVDAResmanWeb' || die "NVIDIA Web Driver RM is not loaded."
 [ -d /Applications/OpenCore-Patcher.app ] || die "OpenCore Legacy Patcher app not found; rollback would not be available."
 csrutil status 2>/dev/null | grep -q 'Kext Signing: disabled' || die "Kext Signing must be disabled in SIP for this experimental kext stack."
-nc -z -w1 127.0.0.1 22 || die "Enable Remote Login (SSH) before Stage 2. It is the recovery path if the display goes black."
 diskutil apfs listSnapshots / | grep -q 'com.apple.os.update-' || die "No sealed macOS update snapshot found; cannot prepare the Stage 2 AuxKC."
 echo "Detected Stage 1 and NVIDIA RM. WARNING: 2_trocar.sh blesses the sealed Apple snapshot, removing ALL OCLP system-volume patches (not only graphics patches). It also changes the AuxKC and disables OCLP auto-patching."
-echo "A bootable system clone, a tested USB EFI, and a second computer for SSH recovery are mandatory."
-read -r -p "Confirm you have all three recovery paths. Type RECOVERY-READY: " answer
-[ "$answer" = "RECOVERY-READY" ] || die "Cancelled; no changes made."
+echo "No SSH check is performed. You stated that you have an EFI backup, macOS Recovery, and Linux available for offline recovery."
 echo
 echo "== Step 1/2: prepare a separate Stage 2 AuxKC (does not publish it)"
 /bin/bash "$TROCA/1_preparar.sh"
 echo
 echo "== Step 2/2: switch boot collection and remove OCLP Non-Metal patches"
-echo "This can leave the display black until rollback over SSH or restoring your clone."
+echo "WARNING: this can leave the display black. Recovery requires booting your saved EFI/Recovery or Linux and restoring the previous AuxKC/system state."
 read -r -p "Type I-UNDERSTAND-ALL-OCLP-SYSTEM-PATCHES-WILL-BE-REMOVED to continue: " answer
 [ "$answer" = "I-UNDERSTAND-ALL-OCLP-SYSTEM-PATCHES-WILL-BE-REMOVED" ] || die "Cancelled after preparation. Current boot collection remains unchanged."
 /bin/bash "$TROCA/2_trocar.sh"
