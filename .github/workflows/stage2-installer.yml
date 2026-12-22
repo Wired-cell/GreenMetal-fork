@@ -1,0 +1,86 @@
+name: Stage 2 Intel Tahoe installer
+on:
+  push:
+    branches: ["installer/stage2-safe-package"]
+    paths:
+      - "accel/**"
+      - "fb/**"
+      - "agdc/**"
+      - "kext/MaxwellMetal/**"
+      - "kext/troca/**"
+      - ".github/workflows/stage2-installer.yml"
+      - "install-stage2.sh"
+      - "finish-stage2.sh"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: greenmetal-stage2-installer
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show target build environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+      - name: Build x86_64 kernel extensions
+        run: |
+          set -euo pipefail
+          bash kext/MaxwellMetal/build.sh
+          bash accel/build.sh
+          bash fb/build.sh
+          bash agdc/build.sh
+      - name: Assemble Stage 2 installer
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/GreenMetal-Stage2-Installer"
+          mkdir -p "$OUT/kext/troca"
+          cp -R accel/build/MaxwellAccel.kext "$OUT/kext/troca/"
+          cp -R fb/build/MaxwellFB.kext "$OUT/kext/troca/"
+          cp -R agdc/build/MaxwellAGDC.kext "$OUT/kext/troca/"
+          cp -R kext/MaxwellMetal/build/MaxwellMetal.kext "$OUT/kext/troca/"
+          for f in 1_preparar.sh 2_trocar.sh 3_conferir.sh 9_voltar.sh atualizar_accel.sh \
+                   install_metal_desktop_boot.sh metal_desktop_at_boot.sh 5_metal_windowserver.sh \
+                   local.maxwell.metal-desktop-at-boot.plist nvmtl-allow-troca.txt; do
+            cp "kext/troca/$f" "$OUT/kext/troca/"
+          done
+          cp install-stage2.sh finish-stage2.sh "$OUT/"
+          cp docs/NATIVE_METAL_DESKTOP.md "$OUT/"
+          cat > "$OUT/STAGE2-INSTALLER-README.txt" <<'EOF'
+          GreenMetal Stage 2 - Tahoe x86_64 / GTX 960 GM206 only
+
+          Stage 1 must already be installed and its Metal compute probe must pass.
+          This installer is deliberately two-part:
+            1. sudo ./install-stage2.sh
+               Requires bootable system clone, tested EFI USB, SSH, OCLP app.
+               Prepares a trial AuxKC, then asks for a second explicit confirmation
+               before removing OCLP Non-Metal patches and publishing Stage 2.
+            2. Add nvaccel=1 to OpenCore boot-args and reboot.
+            3. sudo ./finish-stage2.sh
+               Only proceeds if MaxwellAccel is actually loaded; then adds MaxwellFB,
+               MaxwellAGDC and the one-shot WindowServer Metal transition.
+          Rollback over SSH:
+               sudo ./kext/troca/9_voltar.sh
+          Keep this entire folder on disk. No IOPresentment/zero-copy is enabled.
+          This is experimental and has not been validated on your specific machine.
+          EOF
+          find "$OUT" -name '*.kext' -type d -print0 | while IFS= read -r -d '' k; do
+            plutil -lint "$k/Contents/Info.plist"
+            bin=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$k/Contents/Info.plist")
+            lipo "$k/Contents/MacOS/$bin" -verify_arch x86_64
+          done
+          chmod +x "$OUT/install-stage2.sh" "$OUT/finish-stage2.sh" "$OUT/kext/troca/"*.sh
+          ditto -c -k --sequesterRsrc --keepParent "$OUT" "$RUNNER_TEMP/GreenMetal-Stage2-Installer.zip"
+          unzip -t "$RUNNER_TEMP/GreenMetal-Stage2-Installer.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GreenMetal-Stage2-Installer-x86_64
+          path: \${{ runner.temp }}/GreenMetal-Stage2-Installer.zip
+          if-no-files-found: error
+          retention-days: 14
