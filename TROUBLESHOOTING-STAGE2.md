@@ -218,3 +218,64 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - The plist is structurally valid and its executable name matches the file found in the bundle. This does not prove that the binary's linked libraries, unresolved symbols, or runtime API compatibility are correct.
 - `otool -L` could not be run because `otool` is also absent in Recovery. Do not claim linked-library compatibility has been checked.
 - Conclusion: wrong CPU architecture and missing executable are ruled out. Runtime/API compatibility, unresolved symbols, and actual kext load/attach behavior remain open. Next choose a binary-inspection method actually available in this Recovery environment, or inspect the same binary from Linux; do not make changes to the installed kext or AuxKC based on the architecture result alone.
+
+
+## Original GreenMetal upstream and Claude diagnostics reviewed (2026-12-22)
+
+### Upstream requirements
+
+- Confirmed the original repository is Johncall20/GreenMetal. Read its README, docs/INSTALL.md, issues #1–#9, and the issue #7 release comment.
+- The full GreenMetal graphics stack has four kexts: MaxwellMetal (kernel backend/VRAM/page flip), MaxwellAccel (IOAccelerator), MaxwellFB (framebuffer), and MaxwellAGDC (AppleGraphicsDeviceControl).
+- Important staging nuance from upstream INSTALL.md: Stage 1 adds MaxwellMetal; the Stage 2 switch builds a collection with Web Driver minus GeForceWeb plus MaxwellMetal and MaxwellAccel; the subsequent update step adds MaxwellFB and MaxwellAGDC. The final display stack needs all four. Thus the initial two-kext Stage 2 collection is intentional staging, not the final installation state.
+- Upstream issue #3, “Metal desktop straight from boot,” says the author's machine initially boots to a CPU-composited desktop; nvaccel=1 starts the accelerator, nvaccelarm=1 arms it at boot, and a separate post-login script switches WindowServer to Metal/IOPresentment. It explicitly records crash-loop/watchdog risk if WindowServer dies and restarts on the wrong path.
+- Issue #7's release comment says the release archive contains four kexts and the Metal stack. It also warns that kmutil create can silently drop kexts not owned by root while exiting 0. Therefore verify actual AuxKC membership and ownership; never trust exit status alone.
+- Sources: https://github.com/Johncall20/GreenMetal ; https://github.com/Johncall20/GreenMetal/blob/main/docs/INSTALL.md ; https://github.com/Johncall20/GreenMetal/issues/3 ; https://github.com/Johncall20/GreenMetal/issues/7
+
+### Claude scripts and outputs reviewed
+
+- Reviewed gm-diag.sh, gm-finish.sh, gm-open.sh, gm-check.sh, gm-cpu-desktop.sh, report.txt, check.txt, GreenMetalDiag.zip, and the screenshot.
+- Do not ask the user to run file, lipo, strings, or otool in Recovery; those developer tools are absent there. Future Recovery guidance must use pre-made scripts built only from commands verified present in Recovery, or do binary inspection from Linux.
+
+### Evidence from report.txt (10:39–10:41)
+
+- WindowServer and loginwindow were running at both 60 seconds and 180 seconds.
+- Loaded kexts included NVDAStartupWeb, NVDAResmanWeb, NVDAGM100HalWeb, MaxwellMetal 0.7.6, MaxwellAccel 0.4.6, and Apple IOAcceleratorFamily2 487.4.4.
+- IORegistry showed NVAccel registered, matched, active, and with NVMTLDriver/NVMTLDevice properties.
+- Sysctls: debug.nvaccelfb=1, debug.nvaccel_scanout=0, debug.nvaccel_iop=0.
+- The Metal plugin log showed NVMTLDevice initialized inside WindowServer, WindowServer allow-listed, NVK descriptor heaps and render pipeline states created, and GPU heaps allocated. This is strong evidence WindowServer loaded the Metal plugin and issued GPU work; it does not prove successful display scanout or stable presentation.
+- Kernel logs showed surface shaping and GPU virtual-memory mapping, including a message that the GPU can reach the mapped bytes.
+- MaxwellFB was not listed in this early collector snapshot, which predates the later finish-stage installation.
+
+### gm-open.sh experiment
+
+- Before: debug.nvaccelfb=1, debug.nvaccel_scanout=0, debug.nvaccel_iop=0.
+- The script set debug.nvaccel_iop=0 and debug.nvaccelfb=3; afterwards debug.nvaccel_scanout=1.
+- Kernel logs then showed NVDisplayPipe::initFramebufferResource binding resources over a live scanout physical address, 1920x1080, with a 23777280-byte allocation. This proves scanout resource initialization began after opening the gate; it does not prove stable flips or a stable desktop.
+- WindowServer restarted during the experiment. Inspect the collected WindowServer crash and spin reports before enabling this transition automatically.
+
+### gm-finish.sh and report-cpu.txt
+
+- report-finish.txt says the finish stage built a trial AuxKC from the current collection plus MaxwellFB/AGDC, backed up the old collection as GreenMetal-Stage2-backup-20261222-111311, updated AuxKC, installed a one-shot desktop transition job with IOPresentment still OFF, reported FINISH OK, and shut down.
+- report-cpu.txt shows a registered, matched, active MaxwellFB IOService with a valid 1920x1080 mode, 148.5 MHz pixel clock, and IOAccelTypes pointing to NVAccel. MaxwellFB therefore did load and attach in that boot.
+- report-cpu.txt does not independently prove MaxwellAGDC loaded/attached because it did not collect the loaded-kext list or AGDC registry service.
+- The helper logged that it restarted WindowServer; this does not prove the restarted WindowServer used Metal.
+
+### gm-cpu-desktop.sh is a CPU fallback, not an acceleration fix
+
+- It changes WindowServer's allow-list rule from !WindowServer to -WindowServer, sets CoreDisplay useMetal=NO and useIOP=NO, and disables the automatic desktop-transition jobs.
+- Therefore it deliberately denies WindowServer the GreenMetal Metal device and disables the Metal compositor path. MaxwellFB may remain loaded, but the desktop is intentionally on the CPU path.
+- It does not remove the four kexts or rebuild AuxKC. It creates a report3 LaunchDaemon for evidence collection.
+- Do not interpret this state as successful desktop acceleration or as a reason to roll back Stage 2. It is a controlled CPU fallback from which to debug the transition.
+
+### Panic file in GreenMetalDiag.zip
+
+- Kernel-2026-12-22-140047.panic reports: platform sandbox invalid (out-of-range address) @parse.h:21.
+- Panicked process is xpcproxy (pid 107). The only kext named in the panic backtrace is Apple com.apple.security.sandbox (300.0), with AppleMobileFileIntegrity and other Apple dependencies.
+- This panic file does not name MaxwellAccel, MaxwellMetal, MaxwellFB, MaxwellAGDC, or NVIDIA Web Driver components. This specific panic is not attributable to GreenMetal on the evidence in the file; it may be a separate Tahoe sandbox/xpcproxy failure. Correlate timestamps and full panic text before assigning cause.
+- Do not assume this panic file is the same incident as the on-screen photograph unless timestamps and full panic details match.
+
+### Current conclusion and next work
+
+- Positive evidence: NVAccel service active; WindowServer loaded NVMTLDriver and issued GPU work; scanout resource initialization began when the scanout gate was opened; MaxwellFB subsequently loaded and attached.
+- Not yet proven: MaxwellAGDC loaded/attached, WindowServer successfully presented frames through MaxwellFB/scanout, or IOPresentment/zero-copy flips work.
+- Do not reinstall Stage 1 or blindly duplicate kexts. Next verify all four kexts are present in the final booted AuxKC and check AGDC service registration; then analyze the WindowServer .ips and spin reports from transition attempts against NVAccel scanout/flip logs. Keep IOPresentment disabled until scanout is demonstrated stable.
