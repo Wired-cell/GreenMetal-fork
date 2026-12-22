@@ -170,3 +170,11 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - An attempted inspection passed `BootKernelExtensions.kc` using `kmutil inspect -S`, which returned: `error occurred while loading system kext collection: Prelink info has no _BootKCID`.
 - This is consistent with using the System KC option for a Boot KC file. The command has not established corruption of the collection or of IOVersatile.
 - For the BootKC file, use the `-B` / `--boot-path` option (not `-S` / `--system-path`). Re-run as a read-only inspection before drawing conclusions.
+
+
+## IOVersatile absent from BootKC-filtered output (2026-12-22)
+
+- With the corrected `-B` option, the user inspected `BootKernelExtensions.kc` filtered by `com.apple.driver.IOVersatile`.
+- Output showed the generic Recovery `KextExcludeList` warning, the BootKC UUID, and an empty `Extension Information:` section.
+- This only means the requested bundle ID was not listed in that BootKC query. It does not establish that IOVersatile is absent from the System KC or that the BootKC is corrupt. IOVersatile may be in `SystemKernelExtensions.kc`.
+- Next read-only check: verify the System KC file exists, then inspect it with `-S` (System KC) and the same bundle-ID filter. Do not modify Apple's IOVersatile kext.
