@@ -81,6 +81,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GreenMetal-Stage2-Installer-x86_64
-          path: GreenMetal-Stage2-Installer.zip
+          path: ${{ runner.temp }}/GreenMetal-Stage2-Installer.zip
           if-no-files-found: error
           retention-days: 14
