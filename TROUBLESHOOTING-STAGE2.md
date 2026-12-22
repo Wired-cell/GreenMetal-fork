@@ -178,3 +178,24 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - Output showed the generic Recovery `KextExcludeList` warning, the BootKC UUID, and an empty `Extension Information:` section.
 - This only means the requested bundle ID was not listed in that BootKC query. It does not establish that IOVersatile is absent from the System KC or that the BootKC is corrupt. IOVersatile may be in `SystemKernelExtensions.kc`.
 - Next read-only check: verify the System KC file exists, then inspect it with `-S` (System KC) and the same bundle-ID filter. Do not modify Apple's IOVersatile kext.
+
+
+## Tahoe IOAcceleratorFamily2 dependency metadata checked (2026-12-22)
+
+- The user queried the installed system's `IOAcceleratorFamily2.kext` `CFBundleVersion` and reported `487.4.4`.
+- The user also supplied the `OSBundleLibraries` dictionary for this installed Apple accelerator component. It contains:
+  - `com.apple.kpi.bsd = 9.0.0b1`
+  - `com.apple.driver.AppleMobileFileIntegrity = 1.0.1`
+  - `com.apple.kpi.libkern = 9.0.0b1`
+  - `com.apple.iokit.IOSurface = 87.0`
+  - `com.apple.kpi.iokit = 9.0.0b1`
+  - `com.apple.iokit.IOPCIFamily = 1.0.0b1`
+  - `com.apple.kpi.mach = 9.0.0b1`
+  - `com.apple.iokit.IOGraphicsFamily = 1.0.0b1`
+  - `com.apple.kpi.unsupported = 9.0.0b1`
+  - `com.apple.kpi.private = 10.0.0d3`
+  - `com.apple.iokit.IOReportFamily = 1.0`
+- Comparison with the installed `MaxwellAccel.kext` metadata: MaxwellAccel declares `IOAcceleratorFamily2 = 2.0.0`, `IOSurface = 1.0`, and KPI dependencies at `8.0`. The reported Tahoe versions are newer, so the version numbers alone do not indicate that the declared minimum versions are unmet.
+- However, the Tahoe accelerator dependency set includes `AppleMobileFileIntegrity`, `kpi.unsupported`, and `IOReportFamily` entries not declared by MaxwellAccel. This is a metadata difference worth checking against the actual binary/API use, but it is not by itself proof of a load failure: a kext does not automatically need to repeat every dependency of a dependency.
+- The earlier `IOVersatile` error is not explained by this version check. Do not change the Apple kext or raise/lower MaxwellAccel dependency versions speculatively.
+- Next useful investigation is source/binary compatibility with Tahoe's newer IOAcceleratorFamily2 / IOSurface interfaces, plus the exact kext load failure from the boot log. The active AuxKC already contains MaxwellAccel, so do not rebuild it merely to address membership.
