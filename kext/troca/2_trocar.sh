@@ -1,5 +1,5 @@
 #!/bin/bash
-# TROCA, passo 2 (o que muda o proximo boot). Rodar com sudo, depois do 1_preparar.sh, com o CLONE pronto.
+# TROCA, passo 2 (o que muda o proximo boot). Rodar com sudo, depois do 1_preparar.sh, com recuperacao local disponivel.
 #   - desliga o auto-patch do OCLP (senao ele reaplica o Non-Metal no login);
 #   - apaga o "useMetal=NO / useIOP=NO" que o OCLP gravou no CoreDisplay;
 #   - lista do plugin com o WindowServer liberado quando o acelerador estiver armado;
@@ -9,7 +9,7 @@
 # Stage two needs nvaccel=1 in OpenCore boot-args (this also suppresses the stage-one RM bridge).
 # On GM206 10de:1401 the kext auto-arms Metal after head 0 publishes; nvaccelarm=1 is no longer needed.
 # Opt out with nvaccel=0 or -nvacceloff (or disable/remove the kext from Recovery).
-# Volta: sudo ./9_voltar.sh (funciona por ssh com a tela preta), ou o clone.
+# Volta: sudo ./9_voltar.sh se o sistema iniciar; sem SSH, use Recovery/Linux e restaure a AuxKC/EFI salvas.
 set -u
 D=$(cd "$(dirname "$0")" && pwd)
 KC=/Library/KernelCollections/AuxiliaryKernelExtensions.kc
@@ -22,8 +22,9 @@ die() { echo "PARADA: $*"; exit 1; }
 [ -f "$NEW" ] && [ -f "$PRE" ] && [ -f "$BK/kexts-nvidia-pre-troca.tgz" ] || die "rode antes o 1_preparar.sh"
 kmutil inspect -a x86_64 -A "$KC" 2>/dev/null | grep -q 'com.nvidia.web.GeForceWeb' || die "a AuxKC atual nao tem o GeForceWeb: troca ja feita?"
 [ -d /Library/Extensions/MaxwellAccel.kext ] || die "MaxwellAccel ausente em /Library/Extensions"
-echo "Isto tira o Non-Metal. Sem o acelerador funcionando, a tela fica preta ate a volta (9_voltar.sh por ssh, ou o clone)."
-read -r -p "Tem o clone pronto e quer trocar? Digite TROCAR: " ok
+echo "Isto tira TODOS os patches de sistema do OCLP e pode deixar a tela preta se o acelerador nao iniciar."
+echo "Voce informou que tem EFI de backup, Recovery e Linux para recuperacao offline."
+read -r -p "Confirma a troca destrutiva? Digite TROCAR: " ok
 [ "$ok" = "TROCAR" ] || die "cancelado"
 
 echo "== 1. auto-patch do OCLP desligado (guardado em $OFF)"
@@ -56,5 +57,5 @@ echo
 echo "PRONTO. No config.plist do OpenCore acrescente nvaccel=1 aos boot-args."
 echo "GM206 10de:1401 auto-arma o Metal apos publicar head 0; nvaccelarm=1 nao e necessario."
 echo "Opt-out: nvaccel=0 ou -nvacceloff."
-echo "Depois do boot (ou por ssh se a tela ficar preta):  $D/3_conferir.sh"
-echo "Volta:  sudo $D/9_voltar.sh   (ou o clone)"
+echo "Depois do boot:  $D/3_conferir.sh"
+echo "Volta:  sudo $D/9_voltar.sh se macOS iniciar; caso contrario use Recovery/Linux e restaure a EFI/AuxKC guardadas."
