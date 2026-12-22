@@ -199,3 +199,22 @@ The user ran `kmutil inspect -a x86_64 -A <collection> -b local.maxwell.MaxwellA
 - However, the Tahoe accelerator dependency set includes `AppleMobileFileIntegrity`, `kpi.unsupported`, and `IOReportFamily` entries not declared by MaxwellAccel. This is a metadata difference worth checking against the actual binary/API use, but it is not by itself proof of a load failure: a kext does not automatically need to repeat every dependency of a dependency.
 - The earlier `IOVersatile` error is not explained by this version check. Do not change the Apple kext or raise/lower MaxwellAccel dependency versions speculatively.
 - Next useful investigation is source/binary compatibility with Tahoe's newer IOAcceleratorFamily2 / IOSurface interfaces, plus the exact kext load failure from the boot log. The active AuxKC already contains MaxwellAccel, so do not rebuild it merely to address membership.
+
+
+## MaxwellAccel executable architecture confirmed; Recovery tooling limits (2026-12-22)
+
+- In Recovery, the user confirmed the executable directory contains the file named `MaxwellAccel`, matching the `CFBundleExecutable` value in the bundle's Info.plist.
+- Recovery does not provide the `file`, `lipo`, `strings`, or `otool` commands in this environment. Do not keep asking the user to run those unavailable developer utilities.
+- The user ran:
+  `od -An -tx1 -N4 "/Volumes/Install Macos here - Data/Library/Extensions/MaxwellAccel.kext/Contents/MacOS/MaxwellAccel"`
+  and reported the first four bytes: `cf fa ed fe`.
+- `cf fa ed fe` is the 64-bit little-endian Mach-O magic for a thin x86_64 executable. This confirms the installed MaxwellAccel binary is built for the Intel x86_64 architecture required by this AMD Hackintosh; it is not an ARM-only binary.
+- The user ran `plutil -p` on the installed MaxwellAccel Info.plist. It reports:
+  - `CFBundleExecutable = MaxwellAccel`
+  - `CFBundleIdentifier = local.maxwell.MaxwellAccel`
+  - `CFBundleVersion = 0.4.6`
+  - `OSBundleLibraries` is a dictionary with the eight dependencies already recorded above.
+  - IOKit personality `NVAccel`: `IOClass = NVAccel`, `IOProviderClass = IOPCIDevice`, NVIDIA vendor match `0x000010de&0x0000ffff`, display-class match `0x03000000&0xff000000`, and Metal plugin name/class `NVMTLDriver` / `NVMTLDevice`.
+- The plist is structurally valid and its executable name matches the file found in the bundle. This does not prove that the binary's linked libraries, unresolved symbols, or runtime API compatibility are correct.
+- `otool -L` could not be run because `otool` is also absent in Recovery. Do not claim linked-library compatibility has been checked.
+- Conclusion: wrong CPU architecture and missing executable are ruled out. Runtime/API compatibility, unresolved symbols, and actual kext load/attach behavior remain open. Next choose a binary-inspection method actually available in this Recovery environment, or inspect the same binary from Linux; do not make changes to the installed kext or AuxKC based on the architecture result alone.
